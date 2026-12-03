@@ -473,7 +473,7 @@ def new(kind):
         keep = {f.name: request.form[f.name] for f in spec.fields
                 if f.kind in ("ref", "parent") and request.form.get(f.name)}
         name = str(getattr(row, spec.title_field, "") or "")[:80]
-        return redirect(url_for("edit.new", kind=kind, next=request.form.get("next") or None, added=name, **keep))
+        return redirect(url_for("edit.new", kind=kind, next=safe_next(request.form.get("next")), added=name, **keep))
     return redirect(_back(kind, row, data))
 
 
@@ -564,7 +564,7 @@ def quick_set(kind, rid):
             message = _said(kind, data)
     except (Invalid, ValidationError) as e:
         db.rollback()
-        msg = str(e) if isinstance(e, Invalid) else "That value isn't allowed."
+        msg = e.message if isinstance(e, Invalid) else "That value isn't allowed."
         if request.headers.get("X-Requested-With") == "fetch":
             return jsonify(ok=False, error=msg), 400
         return render_template("error.html", message=msg), 400
@@ -625,7 +625,7 @@ def practice(rid):
         R.review_topic(db, g.user, rid, mastery, weak_point=weak)
     except (ValueError, Invalid) as e:
         db.rollback()
-        msg = str(e) if isinstance(e, Invalid) else "Pick 0, 1, 2 or 3."
+        msg = e.message if isinstance(e, Invalid) else "Pick 0, 1, 2 or 3."
         if request.headers.get("X-Requested-With") == "fetch":
             return jsonify(ok=False, error=msg), 400
         return render_template("error.html", message=msg), 400

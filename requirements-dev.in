@@ -1,6 +1,6 @@
 # Tests and checks on top of the app's dependencies. After changing this file run: make lock
 -c requirements.txt
-pytest==9.0.1
+pytest==9.0.3
 python-dotenv==1.2.3
 playwright==1.65.3
 pyyaml

@@ -4,11 +4,12 @@
 
 Please **don't open a public issue** for a security problem. Report it privately instead:
 
-- GitHub: **Security → Report a vulnerability** on this repository (private vulnerability reporting), or
-- email the maintainer at the address on their GitHub profile.
+- GitHub: [report a vulnerability privately](https://github.com/tayyipcanbay/pomodoro/security/advisories/new)
+  (*Security → Report a vulnerability* on this repository), or
+- email the maintainer at the address on [their GitHub profile](https://github.com/tayyipcanbay).
 
 Say what you found, how to reproduce it, and what an attacker could do with it. You'll get an answer within a
-week. Once it's fixed, we'll credit you in the release notes if you like.
+week. Once it's fixed, we'll credit you in CHANGELOG.md if you like.
 
 Please test against your own copy (see [docs/self-hosting.md](docs/self-hosting.md)), not against other people's
 data on the hosted instance, and don't run load tests against it.
@@ -24,4 +25,5 @@ skills, the Docker images and the CI/CD workflows in this repository.
 
 ## Supported versions
 
-Fixes go into `main` and the next release. Self-hosted servers should update to the latest release.
+Fixes go into `main`, which the hosted instance deploys automatically. Self-hosted servers should update to the
+latest `main`.
