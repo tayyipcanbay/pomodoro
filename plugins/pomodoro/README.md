@@ -2,16 +2,16 @@
 
 A study desk for university students, run together with Claude. You plan and review your studies in chat; you focus on the website's timer. Everything you and Claude write lands in one place, so the next conversation already knows where you are.
 
-**Live site:** [pomodoro.tayyipcanbay.dev](https://pomodoro.tayyipcanbay.dev) · invite-only for now.
+**Live site:** [pomodoro.tayyipcanbay.dev](https://pomodoro.tayyipcanbay.dev) · invite-only for now. **Source:** the website, the connector and this plugin are open source in one repository; you can also [run your own server](https://github.com/tayyipcanbay/pomodoro/blob/main/docs/self-hosting.md).
 
 ## Install
 
-1. In Claude, open **Customize → Plugins → Add marketplace**, enter `tayyipcanbay/pomodoro-claude`, then install **Pomodoro**. In Claude Code: `/plugin install pomodoro@tayyipcanbay` after adding the marketplace.
+1. In Claude, open **Customize → Plugins → Add marketplace**, enter `tayyipcanbay/pomodoro`, then install **Pomodoro**. In Claude Code: `/plugin install pomodoro@tayyipcanbay` after adding the marketplace.
 2. Open the plugin's **Connectors** tab and choose **Connect**.
 3. Sign in with the Google account you use on the site, and allow access.
 4. In any chat, say: *"Use Pomodoro: show my overview."*
 
-You need a Pomodoro account first — it's invite-only. Ask for one, or request access from the site.
+You need a Pomodoro account first — it's invite-only. Ask for one, or request access from the site. Running your own server? Point the plugin at it with `make plugin-url URL=https://your.server` (see [self-hosting](https://github.com/tayyipcanbay/pomodoro/blob/main/docs/self-hosting.md#claude-plugin)).
 
 ## The skills
 
@@ -35,6 +35,10 @@ Through the connector, Claude reads and changes **only your own** data: your pro
 - When Claude uses a Pomodoro tool, it sends that tool's inputs — a note's text, a session's goals — to the Pomodoro server, which stores them in your account. Nothing goes anywhere else.
 - Sign-in uses OAuth 2.1 with PKCE. The server stores only hashes of access tokens; access tokens last one hour.
 - On the site, **Settings → Connected apps** lets you see and revoke Claude's access, download all your data, or delete your account.
+
+## Checks
+
+Every change to the skills is checked in CI: the skills follow the [Agent Skills](https://agentskills.io/) format, every connector tool a skill mentions exists with the arguments it uses (`tests/skills`), and NVIDIA [SkillSpector](https://github.com/NVIDIA/SkillSpector) scans the skills and the connector's tool descriptions for prompt injection, tool poisoning and the like (`scripts/check_skills.py`).
 
 ## License
 

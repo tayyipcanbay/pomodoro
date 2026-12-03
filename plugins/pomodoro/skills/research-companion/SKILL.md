@@ -25,7 +25,7 @@ Keeps a project moving and its record complete. Start with `get_project` (find t
 1. Before: `save_experiments` with hypothesis, setup and status `planned`.
 2. After: update with the result and status; log decisions with `save_log_entries`.
 3. A surprising result gets a short note: what was expected, what happened, the next check.
-4. Results with numbers can carry a chart in the note: a ```` ```tikz ```` block with a pgfplots plot of the user's real numbers only, the source named in the caption. Never plot estimates as if they were measured.
+4. Results with numbers can carry a chart in the note: a `tikz` code block with a pgfplots plot of the user's real numbers only, the source named in the caption. Never plot estimates as if they were measured.
 
 ## Supervisor meetings
 

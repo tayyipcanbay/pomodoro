@@ -1,10 +1,17 @@
 import os
 import re
+from urllib.parse import urlsplit
 
 import pytest
 from sqlalchemy import text
 
-TEST_DB = os.environ.get("TEST_DATABASE_URL", "postgresql://postgres@/pomodoro_test?host=/tmp&port=5433")
+# A database the tests may wipe. `make db` creates this one; set TEST_DATABASE_URL to use another.
+TEST_DB = os.environ.get("TEST_DATABASE_URL", "postgresql://pomodoro:pomodoro@localhost:5432/pomodoro_test")
+# The tests drop every table. Refuse a database whose name doesn't say it's for tests, so a mixed-up
+# environment variable can't wipe real data.
+if "test" not in urlsplit(TEST_DB).path.lstrip("/"):
+    raise SystemExit("TEST_DATABASE_URL must name a test database (its name must contain 'test'), "
+                     f"not {urlsplit(TEST_DB).path.lstrip('/')!r}")
 os.environ.update(
     SECRET_KEY="test-secret-key-that-is-long-enough-123456",
     DATABASE_URL=TEST_DB,

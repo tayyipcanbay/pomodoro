@@ -1,13 +1,7 @@
-.git
-.venv
-.env
-.env.*
-!.env.example
-env.yaml
-tests
+# Only app/, migrations/, alembic.ini and requirements.txt go into the image (see Dockerfile).
+*
+!app
+!migrations
+!alembic.ini
+!requirements.txt
 **/__pycache__
-.pytest_cache
-*.md
-scripts
-claude-plugin
-renderer

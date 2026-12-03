@@ -1,0 +1,9 @@
+# Tests and checks on top of the app's dependencies. After changing this file run: make lock
+-c requirements.txt
+pytest==9.0.1
+python-dotenv==1.2.3
+playwright==1.65.3
+pyyaml
+ruff
+bandit
+pip-audit

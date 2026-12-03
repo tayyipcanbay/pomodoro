@@ -9,7 +9,7 @@ Turns the user's own documents into a working Pomodoro account. Everything is sa
 
 ## 1. See what exists
 
-1. Call `get_overview`. If courses already exist, this is an update, not a fresh start: use `search` for ids and change rows instead of creating duplicates.
+1. Call `get_overview`. Its `user` part names the account the connector is signed in to, with its email. If the user expects a different account (a test account, a second email), stop and say so before saving anything. If courses already exist, this is an update, not a fresh start: use `search` for ids and change rows instead of creating duplicates.
 2. Ask once for the sources you need, all in one short message. Good sources, best first:
    - transcript or grade overview (screenshot or PDF): passed courses, credits, grades
    - module handbook or curriculum page: the blocks of the degree and their required credits
@@ -33,7 +33,7 @@ Then show `get_curriculum` as the result: credits done, in progress and left per
 - Keep content and maths exact. Do not summarise unless asked.
 - One note per lecture or chapter, kind `lecture`; exercise sheets as kind `exercise`, each exercise a heading with its solution folded in `::: solution … :::`.
 - Maths as `$…$` and `$$…$$`, code in fenced blocks with the language.
-- Figures: TikZ or pgfplots code from the source goes in a ```` ```tikz ```` block as it is. Redraw a graph or diagram only when you know exactly what it shows (the function, the source's own data, the diagram's arrows). Otherwise leave a one-line description in italics, *Figure: …*. Never invent one. Check `figures.problems` in the `save_notes` result and fix what failed.
+- Figures: TikZ or pgfplots code from the source goes in a `tikz` code block as it is. Redraw a graph or diagram only when you know exactly what it shows (the function, the source's own data, the diagram's arrows). Otherwise leave a one-line description in italics, *Figure: …*. Never invent one. Check the `problems` list under `figures` in the `save_notes` result and fix what failed.
 - Link each note to its course and topics. A topic with notes moves to mastery 1.
 - Keep each `save_notes` call under about 150,000 characters; split long material over several calls.
 - Check `get_overview` → storage before a large import. If it would not fit, say so and ask what to bring first.

@@ -35,7 +35,7 @@ Save with `save_notes` (kind `lecture`, linked to the course and topics). Struct
 4. **One worked example** (`::: example`), ideally from the course.
 5. **How it gets examined:** likely question types.
 
-Add a **figure** where a picture carries the idea better than words: a function and its approximation, a region of integration, a stability region, a phase portrait, a commutative diagram. Use a ```` ```tikz ```` block (TikZ or pgfplots, syntax in the connector instructions) with a one-line caption, one figure per idea. Draw exact functions or the course's own data, never invented numbers. If `save_notes` returns `figures.problems`, fix them and save again.
+Add a **figure** where a picture carries the idea better than words: a function and its approximation, a region of integration, a stability region, a phase portrait, a commutative diagram. Use a `tikz` code block (TikZ or pgfplots, syntax in the connector instructions) with a one-line caption, one figure per idea. Draw exact functions or the course's own data, never invented numbers. If `save_notes` returns the `problems` list under `figures`, fix them and save again.
 
 Create missing topics with `save_topics`; topics with notes go to mastery 1.
 

@@ -1,0 +1,48 @@
+# Pomodoro on your own computer, everything in Docker:  make env && docker compose up --build
+# Then open http://localhost:8080 and use "Dev sign-in". Ports are bound to 127.0.0.1 only.
+name: pomodoro
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: pomodoro
+      POSTGRES_PASSWORD: pomodoro          # only reachable from this computer (see ports)
+      POSTGRES_DB: pomodoro
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pomodoro -d pomodoro"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  renderer:
+    build: ./renderer
+    environment:
+      PORT: "8099"
+      RENDER_TOKEN: ${RENDER_TOKEN:?run make env first}
+    ports: ["127.0.0.1:8099:8099"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  app:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://pomodoro:pomodoro@db:5432/pomodoro
+      FIGURE_RENDERER_URL: http://renderer:8099
+      PROXY_HOPS: "0"
+    depends_on:
+      db: {condition: service_healthy}
+      renderer: {condition: service_started}
+    ports: ["127.0.0.1:8080:8080"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  db-data:

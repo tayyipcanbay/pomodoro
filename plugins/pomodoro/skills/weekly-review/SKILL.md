@@ -45,7 +45,7 @@ Lead with the verdict. Five bullets:
 4. **Next week:** sessions planned and where the hours go.
 5. **The one thing** to focus on.
 
-Save the review as a note (kind `other`) titled `Week review — YYYY-MM-DD` when the user wants a record. It can carry one chart: focus minutes per day as a pgfplots bar chart in a ```` ```tikz ```` block, built only from the minutes `get_log` and `get_sessions` returned.
+Save the review as a note (kind `other`) titled `Week review — YYYY-MM-DD` when the user wants a record. It can carry one chart: focus minutes per day as a pgfplots bar chart in a `tikz` code block, built only from the minutes `get_log` and `get_sessions` returned.
 
 ## Honesty rule
 
