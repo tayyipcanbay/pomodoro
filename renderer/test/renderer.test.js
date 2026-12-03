@@ -17,7 +17,7 @@ before(async () => {
     stdio: "ignore",
   });
   for (let i = 0; i < 60; i++) {
-    try { if ((await fetch(URL_ + "/healthz")).ok) return; } catch { /* starting */ }
+    try { if ((await fetch(URL_ + "/health")).ok) return; } catch { /* starting */ }
     await new Promise((r) => setTimeout(r, 250));
   }
   throw new Error("server didn't start");
@@ -96,7 +96,7 @@ test("an SVG without size or a non-SVG is refused", () => {
 // ---------- the HTTP service ----------
 
 test("only the app may call it", async () => {
-  assert.equal((await fetch(URL_ + "/healthz")).status, 200);
+  assert.equal((await fetch(URL_ + "/health")).status, 200);
   assert.equal((await render("\\draw (0,0)--(1,1);", { token: "" })).status, 401);
   assert.equal((await render("\\draw (0,0)--(1,1);", { token: TOKEN.slice(1) + "x" })).status, 401);
   assert.equal((await fetch(URL_ + "/render")).status, 405);

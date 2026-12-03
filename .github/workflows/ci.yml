@@ -181,7 +181,7 @@ jobs:
         run: |
           make env
           docker compose up --build --detach --wait
-          curl --fail --silent http://localhost:8080/healthz
+          curl --fail --silent http://localhost:8080/health
           curl --fail --silent http://localhost:8080/auth/dev | grep -q "Dev sign-in"
           docker compose down --volumes
       - name: "Option B: make (database in Docker)"
@@ -192,5 +192,5 @@ jobs:
           make skills
           make migrate
           nohup make dev > dev.log 2>&1 &
-          for _ in $(seq 1 30); do curl --fail --silent http://localhost:8080/healthz && break; sleep 1; done
+          for _ in $(seq 1 30); do curl --fail --silent http://localhost:8080/health && break; sleep 1; done
           curl --fail --silent http://localhost:8080/auth/dev | grep -q "Dev sign-in" || { cat dev.log; exit 1; }

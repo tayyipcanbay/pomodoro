@@ -94,5 +94,5 @@ def test_rate_limits_count_an_ipv6_network_as_one_visitor(app):
 
 def test_every_page_refuses_other_host_names(client):
     """Including pages that never build an absolute URL themselves (Flask only checks Host when it's read)."""
-    for path in ("/", "/login", "/healthz", "/static/app.css", "/guide"):
+    for path in ("/", "/login", "/health", "/static/app.css", "/guide"):
         assert client.get(path, headers={"Host": "evil.example"}).status_code == 400, path

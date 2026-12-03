@@ -83,3 +83,9 @@ def test_with_env_reads_env_files_like_compose(tmp_path):
 def test_make_never_prints_or_passes_env_values():
     text = (ROOT / "Makefile").read_text()
     assert "include .env" not in text and "export $(" not in text      # only scripts/with_env.py reads .env
+
+
+def test_no_route_ends_in_z(app):
+    """Cloud Run keeps some paths ending in "z" (such as /healthz) for itself; they never reach the app."""
+    bad = [r.rule for r in app.url_map.iter_rules() if r.rule.rstrip("/").endswith("z")]
+    assert not bad, bad

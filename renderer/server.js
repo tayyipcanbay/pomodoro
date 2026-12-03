@@ -113,7 +113,7 @@ function send(res, status, obj) {
 }
 
 export const server = createServer((req, res) => {
-  if (req.method === "GET" && req.url === "/healthz") { send(res, 200, { ok: true }); return; }
+  if (req.method === "GET" && req.url === "/health") { send(res, 200, { ok: true }); return; }
   if (req.url !== "/render") { send(res, 404, { ok: false, error: "Not found" }); return; }
   if (req.method !== "POST") { send(res, 405, { ok: false, error: "Use POST" }); return; }
   if (!authorized(req)) { send(res, 401, { ok: false, error: "Unauthorized" }); return; }

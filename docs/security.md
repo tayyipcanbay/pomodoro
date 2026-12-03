@@ -106,7 +106,7 @@ Report problems privately: [SECURITY.md](../SECURITY.md).
 ### Figure renderer (`renderer/`)
 
 - Only the web app may call it: a shared token, compared in constant time; `POST /render` without it is 401
-  (only `/healthz` answers without the token).
+  (only `/health` answers without the token).
 - TeX runs as WebAssembly in a separate worker process with an in-memory file system and no network. A figure
   has 20 s; then the worker is killed. One figure at a time per instance, a short queue, then "busy".
 - Input limited to 20,000 characters and 100 KB per request. The SVG output is rebuilt with an allow-list:

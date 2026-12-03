@@ -60,7 +60,7 @@ def google():
 
 def load_user():
     g.user = None
-    if request.endpoint in ("static", "views.healthz"):
+    if request.endpoint in ("static", "views.health"):
         return
     uid = session.get("uid")
     if not uid:

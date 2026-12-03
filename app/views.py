@@ -360,8 +360,9 @@ def _opt_num(value, lo, hi):
     return round(x, 2)
 
 
-@bp.get("/healthz")
-def healthz():
+# Not /healthz: Cloud Run answers some paths ending in "z" itself, so they never reach the app.
+@bp.get("/health")
+def health():
     return {"ok": True}
 
 
