@@ -13,7 +13,11 @@ class NotFound(Exception):
 
 
 class Invalid(Exception):
-    """The request breaks a rule. The message is safe to show."""
+    """The request breaks a rule. .message is written for the user and safe to show."""
+
+    def __init__(self, message: str):
+        super().__init__(message)
+        self.message = message
 
 
 def parse_id(value) -> uuid.UUID:

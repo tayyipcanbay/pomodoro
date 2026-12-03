@@ -96,7 +96,7 @@ def safe_next(target: str | None) -> str | None:
     parts = urlsplit(target)
     if parts.scheme or parts.netloc:
         return None
-    return target
+    return "/" + target[1:]                          # built on a fixed "/": the visitor can't pick the host
 
 
 def _sign_in(user: User):

@@ -80,7 +80,7 @@ lint: $(BIN)/activate  ## Ruff lint for the Python code; syntax check for the sc
 
 security: $(BIN)/activate  ## Bandit, pip-audit, npm audit, and a scan for committed secrets
 	$(BIN)/bandit -q -ll -c pyproject.toml -r app scripts
-	$(BIN)/pip-audit --strict --require-hashes --disable-pip -r requirements.txt
+	$(BIN)/pip-audit --strict --require-hashes --disable-pip -r requirements.txt -r requirements-dev.txt
 	cd renderer && npm audit --omit=dev --audit-level=high
 	$(BIN)/python scripts/check_secrets.py
 

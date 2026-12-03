@@ -82,7 +82,7 @@ jobs:
           node-version: "22"
       - run: pip install --require-hashes -r requirements.txt -r requirements-dev.txt
       - name: Known vulnerabilities in the web app's packages
-        run: pip-audit --strict --require-hashes --disable-pip -r requirements.txt
+        run: pip-audit --strict --require-hashes --disable-pip -r requirements.txt -r requirements-dev.txt
       - name: Known vulnerabilities in the figure renderer's packages
         run: npm audit --omit=dev --audit-level=high
         working-directory: renderer

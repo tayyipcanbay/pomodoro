@@ -27,6 +27,8 @@ make check             # lint, tests, browser tests, renderer, plugin checks, se
 - **Skills:** keep them in the [Agent Skills](https://agentskills.io/) format, mention connector tools in
   backticks (`get_overview`), and bump the plugin version in `plugins/pomodoro/.claude-plugin/plugin.json` with a
   line in its CHANGELOG.
+- **Something users notice?** Add a line to [CHANGELOG.md](CHANGELOG.md) under today's date. A fixed
+  vulnerability goes under *Security* with its CVE or advisory ID.
 - **No secrets, personal data or real deployment addresses** in code, tests or docs. Use `example.com`.
 
 ## Style
