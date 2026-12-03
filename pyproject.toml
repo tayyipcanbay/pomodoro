@@ -1,0 +1,35 @@
+[project]
+name = "pomodoro"
+version = "1.0.0"
+description = "A study desk for university students: plan with Claude, focus on the web."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["e2e: browser tests (Playwright); run with  pytest -m e2e tests/e2e"]
+addopts = "-m 'not e2e'"
+
+[tool.ruff]
+line-length = 125
+target-version = "py312"
+extend-exclude = ["migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "S", "I"]
+ignore = [
+  "E501",    # long lines are fine; the formatter isn't used
+  "E701", "E702",
+  "I001",    # import order is by hand
+  "S101",    # assert in tests
+  "B008",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "B"]
+"scripts/**" = ["S"]
+
+[tool.bandit]
+exclude_dirs = ["tests", ".venv", "renderer"]
+skips = ["B101"]
