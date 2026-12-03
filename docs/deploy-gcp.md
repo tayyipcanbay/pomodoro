@@ -87,7 +87,7 @@ the git refs that may deploy there, so a workflow on some other branch can't get
 if someone with write access pushes one.
 
 ```bash
-PROJECT=<project-id>; REPO=<github-user>/pomodoro; NUMBER=$(gcloud projects describe $PROJECT --format 'value(projectNumber)')
+PROJECT=<project-id>; REGION=europe-west1; REPO=<github-user>/pomodoro; NUMBER=$(gcloud projects describe $PROJECT --format 'value(projectNumber)')
 gcloud iam workload-identity-pools create github --location global
 gcloud iam workload-identity-pools providers create-oidc github --location global --workload-identity-pool github \
   --issuer-uri https://token.actions.githubusercontent.com \
