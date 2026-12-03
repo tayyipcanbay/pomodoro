@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Dev sign-in · Pomodoro{% endblock %}
+{% block signin %}{% endblock %}
+{% block content %}
+<section class="panel narrow">
+  <h1>Dev sign-in</h1>
+  <p class="lead">This copy of Pomodoro runs on your computer with <code>DEV_LOGIN=1</code>, so you can sign in as any
+    email without Google. It only works on <code>http://localhost</code>.</p>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="email">Email</label>
+    <input id="email" name="email" class="input" type="email" required autofocus placeholder="you@example.com"
+           value="{{ request.form.get('email', '') }}">
+    <button class="btn" type="submit">Sign in</button>
+  </form>
+  <p class="fine">Emails listed in <code>ADMIN_EMAILS</code> become admins and can create invite codes.</p>
+</section>
+{% endblock %}

@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "_m.html" import pager, chain_svg, add_link %}
+{% block title %}Log · Pomodoro{% endblock %}
+{% block content %}
+{% set peak = [time.days|map(attribute='minutes')|max, 1]|max %}
+{% set active_days = time.days|selectattr('minutes')|list|length %}
+<div class="page-head">
+  <h1>Log</h1>
+  <p class="summary">{{ time.total|duration }} of focus in the last 14 days, on {{ active_days }} day{{ '' if active_days == 1 else 's' }}.</p>
+</div>
+<section class="card chains-card" id="chains">
+  <h2>Chains <a class="meta" href="{{ url_for('chains.new') }}">Start a chain</a></h2>
+  {% for ch in chains %}
+  <article class="chain-row">
+    <div class="chain-head">
+      <p class="chain-count"><span class="chain-num{{ ' zero' if not ch.streak }}">{{ ch.streak }}</span>
+        <span class="chain-unit">{{ ch.unit }}{{ 's' if ch.streak != 1 }} in a row</span></p>
+      <div class="chain-what">
+        <h3>{{ ch.title }}</h3>
+        <p class="meta">{{ 'Today' if ch.period == 'day' else 'This week' }}: {{ ch.progress }}{% if ch.met_now %}, kept{% endif %}{% if ch.best > ch.streak %}. Longest chain: {{ ch.best }}{% endif %}</p>
+      </div>
+      <a class="meta chain-edit" href="{{ url_for('chains.edit', tid=ch.id) }}">Change</a>
+    </div>
+    {{ chain_svg(ch) }}
+  </article>
+  {% else %}
+  <p class="hint">No chains yet. Pick something small you can keep, like studying on 4 days a week, and watch the chain grow. <a href="{{ url_for('chains.new') }}">Start a chain</a></p>
+  {% endfor %}
+</section>
+<section class="card">
+  <h2>Focus per day</h2>
+  <div class="chart" id="focus-chart" aria-label="Focus minutes per day, last 14 days. Pick a day for its breakdown.">
+    {% for x in time.days %}<button type="button" class="col{{ ' today' if loop.last }}{{ ' empty' if not x.minutes }}" data-date="{{ x.date }}" title="{{ x.date|dmy }}: {{ x.minutes }} min"><span data-h="{{ x.minutes / peak * 100 }}"></span><small>{{ x.date[8:10] }}</small></button>{% endfor %}
+  </div>
+  <div class="day-detail" id="day-detail" hidden></div>
+</section>
+<section class="card" id="entries">
+  <h2>Entries <span class="h-tools"><span class="meta">{{ p.total }}</span>{{ add_link('log_entry', 'Add') }}</span></h2>
+  <form class="row filters" method="get" action="{{ url_for('views.log') }}#entries">
+    <label class="grow">Course or project<select class="input" name="parent">
+      <option value="">All</option>
+      {% if courses %}<optgroup label="Courses">{% for v, n in courses %}<option value="{{ v }}" {% if v == parent %}selected{% endif %}>{{ n }}</option>{% endfor %}</optgroup>{% endif %}
+      {% if projects %}<optgroup label="Projects">{% for v, n in projects %}<option value="{{ v }}" {% if v == parent %}selected{% endif %}>{{ n }}</option>{% endfor %}</optgroup>{% endif %}
+    </select></label>
+    <label>Type<select class="input" name="type"><option value="">All</option>{% for t in types %}<option value="{{ t }}" {% if t == kind %}selected{% endif %}>{{ t|label }}</option>{% endfor %}</select></label>
+    <button class="btn btn-quiet" type="submit">Show</button>
+    {% if filtered %}<a class="meta clear-link" href="{{ url_for('views.log') }}#entries">Clear filters</a>{% endif %}
+  </form>
+  {% set show_context = true %}
+  {% include "_log.html" with context %}
+  {{ pager(p) }}
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='log-day.js') }}" defer></script>{% endblock %}

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Change chain' if t else 'Start a chain' }} · Pomodoro{% endblock %}
+{% block live %}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p class="crumb"><a href="{{ url_for('views.log') }}#chains">Log</a></p>
+  <h1>{{ 'Change this chain' if t else 'Start a chain' }}</h1>
+  <p class="sub">Pick something small you can keep. Every day or week you reach it adds a link to the chain. Missing it breaks the chain.</p>
+</div>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<form method="post" class="form chain-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>What counts<select class="input" name="kind" id="c-kind">
+    {% for k, l in kinds.items() %}<option value="{{ k }}" {% if k == d.kind %}selected{% endif %}>{{ l }}</option>{% endfor %}
+  </select></label>
+  <div class="three">
+    <label>How much<input class="input" name="amount" type="number" min="0.5" max="10000" step="any" required value="{{ d.amount }}"></label>
+    <label>Unit<select class="input" name="unit" id="c-unit"><option value="minutes" {% if d.unit == 'minutes' %}selected{% endif %}>minutes</option><option value="hours" {% if d.unit != 'minutes' %}selected{% endif %}>hours</option></select></label>
+    <label>Per<select class="input" name="period" id="c-period"><option value="day" {% if d.period == 'day' %}selected{% endif %}>day</option><option value="week" {% if d.period != 'day' %}selected{% endif %}>week</option></select></label>
+  </div>
+  <p class="help" id="c-help">Focus time counts timer minutes plus work logged without a timer. Study days are days with any of that, per week. Finished sessions are sessions you pressed Finish on.</p>
+  <label>Count from<input class="input" name="starts_on" type="date" value="{{ d.starts_on }}"></label>
+  <div class="actions">
+    <button class="btn" type="submit">{{ 'Save chain' if t else 'Start chain' }}</button>
+    <a class="btn btn-quiet" href="{{ url_for('views.log') }}#chains">Cancel</a>
+    {% if t %}<a class="delete-link" href="{{ url_for('chains.delete', tid=t.id) }}">Delete chain</a>{% endif %}
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='chain-form.js') }}" defer></script>{% endblock %}

@@ -1,0 +1,35 @@
+# Secrets and local settings: never commit these.
+.env
+.env.*
+!.env.example
+env.yaml
+env.*.yaml
+!env.yaml.example
+renderer/env.yaml
+*.pem
+*.key
+*.bak
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node
+renderer/node_modules/
+node_modules/
+
+# Test and scan output
+test-results/
+playwright-report/
+reports/
+*.sarif
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/

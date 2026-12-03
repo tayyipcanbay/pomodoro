@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "_m.html" import tabbar, pager, paper_item, add_link %}
+{% block title %}Papers · Pomodoro{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p class="crumb"><a href="{{ url_for('views.research') }}">Research</a>{% if project %} / <a href="{{ url_for('views.project', pid=project.id) }}">{{ project.title }}</a>{% endif %}</p>
+  <h1>Paper library</h1>
+  <div class="head-tools">{{ add_link('paper', 'Add a paper', {'link_project_id': project.id} if project else {}) }}</div>
+</div>
+<form class="row filters" method="get" role="search">
+  {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+  <label class="grow">Search<input class="input" name="q" value="{{ q }}" maxlength="200" placeholder="Title or author"></label>
+  {% if projects %}<label>Project<select class="input" name="project"><option value="">All projects</option>{% for i, t in projects %}<option value="{{ i }}" {% if project and project.id == i %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>{% endif %}
+  <button class="btn btn-quiet" type="submit">Show</button>
+</form>
+{{ tabbar(tabs, status, "Reading status") }}
+<ul class="list papers">
+{% for x in papers %}{{ paper_item(x, project.id if project else None) }}
+{% else %}<li class="empty">{% if q or project or status %}No papers match. Try fewer filters.{% else %}No papers yet. In Claude, share a link or PDF and ask: <span class="prompt">“Add this paper to my library.”</span>{% endif %}</li>{% endfor %}
+</ul>
+{{ pager(p, "papers") }}
+{% endblock %}

@@ -1,0 +1,13 @@
+{% set entries = (entries if entries is defined else d.log)[:(log_shown if log_shown is defined else 1000)] %}
+<ul class="list">
+{% for e in entries %}
+  <li class="log-e type-{{ e.type }}">
+    <span class="grow"><span class="title">{{ e.title }}</span>
+      <span class="line">{{ e.occurred_on|dmy }}, {{ e.type|label|lower }}{% if e.minutes %}, {{ e.minutes }} min{% endif %}{% if e.score_pct is not none %}, scored {{ e.score_pct|round|int }}%{% endif %}{% if e.status %}, {{ e.status|label|lower }}{% endif %}{% if e.context and show_context %}<br><span class="ctx-line"><i class="dot" data-c="{{ e.color }}" aria-hidden="true"></i>{{ e.context }}</span>{% endif %}</span>
+      {% if e.takeaways %}<span class="body clamp-3">{{ e.takeaways }}</span>{% endif %}
+      {% if e.next_actions %}<span class="line">Next: {{ e.next_actions }}</span>{% endif %}</span>
+    <span class="log-side">{% if not e.reviewed and e.type == 'focus' %}<span class="tag" title="Not gone through with Claude yet">new</span>{% endif %}
+      <a class="elink" href="{{ url_for('edit.change', kind='log_entry', rid=e.id, next=request.full_path.rstrip('?')) }}">Edit</a></span>
+  </li>
+{% else %}<li class="empty">Nothing logged yet.</li>{% endfor %}
+</ul>

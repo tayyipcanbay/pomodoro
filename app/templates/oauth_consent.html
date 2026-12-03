@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Connect {{ 'Claude' if is_claude else 'an app' }} · Pomodoro{% endblock %}
+{% block content %}
+<section class="panel narrow consent">
+  <p class="meta">Signed in as {{ g.user.email }}</p>
+  {% if is_claude %}
+  <h1>Connect Claude to Pomodoro?</h1>
+  <p class="lead">Claude will be able to read and change your study and research data: sessions and goals, courses, topics, notes, deadlines, projects, papers and your log.</p>
+  {% else %}
+  <h1>Connect an app on your computer?</h1>
+  <p class="lead">An app running on this computer{% if client.name %} that calls itself <strong>{{ client.name }}</strong>{% else %} (for example Claude Code){% endif %} wants to read and change your study and research data.</p>
+  <p class="warn" role="alert">Only allow this if you started the connection yourself just now. Any program on your computer can ask.</p>
+  {% endif %}
+  <p class="meta">You'll go back to <strong>{{ host }}</strong>. You can disconnect any time in Settings.</p>
+  <form method="post" action="{{ url_for('oauth.authorize') }}" class="actions">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% for k in ('client_id', 'redirect_uri', 'state', 'code_challenge', 'resource') %}<input type="hidden" name="{{ k }}" value="{{ p[k] }}">{% endfor %}
+    <input type="hidden" name="response_type" value="code">
+    <input type="hidden" name="code_challenge_method" value="S256">
+    <button class="btn" type="submit" name="decision" value="allow">Allow</button>
+    <button class="btn btn-quiet" type="submit" name="decision" value="deny">Cancel</button>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,127 @@
+{# Small shared pieces. #}
+{% macro meter(m, label=true) -%}
+<span class="meter lv{{ ((m or 0) + 0.25)|int }}" role="img" aria-label="Mastery {{ m|n }} of 3">{% for i in range(3) %}<i class="{{ 'on' if (m or 0) >= i + 1 - 0.25 else '' }}"></i>{% endfor %}</span>{% if label %}<span class="meter-label">{{ m|n }}/3</span>{% endif %}
+{%- endmacro %}
+
+{% macro when(d, warn=3) -%}
+<span class="when{{ ' urgent' if d is not none and d <= warn else '' }}">{{ d|days }}</span>
+{%- endmacro %}
+
+{# Tabs that are links (?tab=…): work without scripts, keep the back button and can be bookmarked. #}
+{% macro tabbar(tabs, current, label, cls="") -%}
+<nav class="subtabs {{ cls }}" aria-label="{{ label }}">
+  {%- for key, text, count, url in tabs %}
+  <a href="{{ url }}"{% if key == current %} aria-current="page"{% endif %}>{{ text }}{% if count is not none %}<span class="count">{{ count }}</span>{% endif %}</a>
+  {%- endfor %}
+</nav>
+{%- endmacro %}
+
+{% macro pager(p, noun="entries") -%}
+{% if p.pages > 1 %}
+<nav class="pager" aria-label="Pages">
+  {% if p.prev %}<a class="btn btn-quiet" href="{{ p.prev }}" rel="prev">Newer</a>{% else %}<span></span>{% endif %}
+  <span class="meta">Page {{ p.page }} of {{ p.pages }}, {{ p.total }} {{ noun }}</span>
+  {% if p.next %}<a class="btn btn-quiet" href="{{ p.next }}" rel="next">Older</a>{% else %}<span></span>{% endif %}
+</nav>
+{% endif %}
+{%- endmacro %}
+
+{# The first few rows; the rest folded under "Show N more". #}
+{% macro rest_summary(items, shown) -%}
+<summary>Show {{ items|length - shown }} more</summary>
+{%- endmacro %}
+
+{% macro deadline_item(d) -%}
+<li class="dl type-{{ d.type }}{{ ' is-done' if d.status == 'done' }}">
+  {% if d.status == 'done' %}{{ quick('deadline', d.id, {'status': 'todo'}, '', 'qcheck on', 'Done. Click to open it again') }}
+  {%- else %}{{ quick('deadline', d.id, {'status': 'done'}, '', 'qcheck', 'Mark “' ~ d.title ~ '” done') }}{% endif %}
+  <span class="grow"><a class="title" href="{{ url_for('edit.change', kind='deadline', rid=d.id, next=request.full_path.rstrip('?')) }}">{{ d.title }}</a>{% if not d.confirmed %} <span class="tag" title="Date not confirmed yet">estimate</span>{% endif %}
+    <span class="line">{{ d.type|label }}, {{ d.due_on|dmy }}{% if d.due_time %} at {{ d.due_time }}{% endif %}</span></span>
+  {{ when(d.days) }}
+</li>
+{%- endmacro %}
+
+{% macro deadline_list(deadlines, shown=5) -%}
+<ul class="list">
+{% for d in deadlines[:shown] %}{{ deadline_item(d) }}{% else %}<li class="empty">No deadlines in the next weeks.</li>{% endfor %}
+</ul>
+{% if deadlines|length > shown %}
+<details class="more">{{ rest_summary(deadlines, shown) }}<ul class="list">{% for d in deadlines[shown:] %}{{ deadline_item(d) }}{% endfor %}</ul></details>
+{% endif %}
+{%- endmacro %}
+
+{% macro review_item(t) -%}
+<li><span class="grow"><a class="title" href="{{ url_for('views.course', cid=t.course_id, show='due') }}#topics">{{ t.name }}</a><span class="line">{{ t.course }}</span></span>{{ meter(t.mastery, false) }}</li>
+{%- endmacro %}
+
+{% macro review_list(reviews, shown=5, empty="Nothing due. Nice.") -%}
+<ul class="list">{% for t in reviews[:shown] %}{{ review_item(t) }}{% else %}<li class="empty">{{ empty }}</li>{% endfor %}</ul>
+{% if reviews|length > shown %}
+<details class="more">{{ rest_summary(reviews, shown) }}<ul class="list">{% for t in reviews[shown:] %}{{ review_item(t) }}{% endfor %}</ul></details>
+{% endif %}
+{%- endmacro %}
+
+{# A chain: one link per day or week. Kept = ink, broken = faint, cut and dropped (no alarm colours),
+   this period = dashed until it's kept. #}
+{% macro chain_svg(ch) -%}
+{% set n = ch.links|length %}{% set step = 25 %}{% set w = 34 %}
+{% set vw = (n - 1) * step + w + 8 %}
+<svg class="chain" viewBox="-4 -6 {{ vw }} 36" width="{{ (vw * 1.3)|round|int }}" height="47" role="img" aria-label="{{ ch.title }}: {{ ch.streak }} {{ ch.unit }}{{ 's' if ch.streak != 1 }} in a row">
+  {%- for l in ch.links %}
+  {% set x = loop.index0 * step %}{% set side = loop.index0 % 2 == 1 %}
+  {% set state = 'current' if l.current and not l.met else ('kept' if l.met else 'broken') %}
+  <g class="link {{ state }}{{ ' side' if side }}" transform="translate({{ x }} {{ 5 if state == 'broken' else 0 }})">
+    <title>{{ ('Today' if ch.period == 'day' else 'This week') if l.current else ((l.start|dmy) if ch.period == 'day' else 'Week of ' ~ (l.start|dmy)) }}: {{ l.label }}{{ ', kept' if l.met else ('' if l.current else ', broken') }}</title>
+    {% if side %}<rect x="0" y="6" width="{{ w }}" height="12" rx="6"/>{% else %}<rect x="0" y="1" width="{{ w }}" height="22" rx="11"/>{% endif %}
+  </g>
+  {%- endfor %}
+</svg>
+{%- endmacro %}
+
+{# A course's (or project's) colour, as a small dot. The colour is applied by ui.js (inline styles are blocked by the CSP). #}
+{% macro dot(color, cls="") -%}
+<i class="dot {{ cls }}"{% if color %} data-c="{{ color }}"{% endif %} aria-hidden="true"></i>
+{%- endmacro %}
+
+{% macro status_chip(c) -%}
+{% if c.status == 'passed' %}<span class="chip ok" title="Passed{% if c.grade is not none %} with {{ c.grade|grade }}{% endif %}">passed{% if c.grade is not none %} {{ c.grade|grade }}{% endif %}</span>
+{%- elif c.status == 'exam_registered' %}<span class="chip now">registered</span>
+{%- elif c.status == 'active' %}<span class="chip now">in progress</span>
+{%- elif c.status == 'planned' %}<span class="chip">planned</span>
+{%- elif c.status == 'failed' %}<span class="chip bad">failed</span>
+{%- else %}<span class="chip off">{{ c.status|label|lower }}</span>{% endif %}
+{%- endmacro %}
+
+{# A one-click change: a tiny form that works without scripts and is sent with fetch when scripts run (ui.js). #}
+{% macro quick(kind, id, fields, text, cls="qbtn", title="") -%}
+<form method="post" action="{{ url_for('edit.quick_set', kind=kind, rid=id) }}" class="quick" data-quick>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+  {% for k, val in fields.items() %}<input type="hidden" name="{{ k }}" value="{{ val }}">{% endfor %}
+  <button class="{{ cls }}" type="submit"{% if title %} title="{{ title }}" aria-label="{{ title }}"{% endif %}>{{ text }}</button>
+</form>
+{%- endmacro %}
+
+{% macro edit_link(kind, id, text="Edit") -%}
+<a class="elink" href="{{ url_for('edit.change', kind=kind, rid=id, next=request.full_path.rstrip('?')) }}">{{ text }}</a>
+{%- endmacro %}
+
+{% macro add_link(kind, text, args={}) -%}
+<a class="add" href="{{ url_for('edit.new', kind=kind, next=request.full_path.rstrip('?'), **args) }}"><span aria-hidden="true">+</span> {{ text }}</a>
+{%- endmacro %}
+
+{% macro paper_item(x, project_id=None, summary=true) -%}
+<li class="paper is-{{ x.status }}">
+  <span class="grow"><span class="title">{% if x.url and (x.url.startswith('https://') or x.url.startswith('http://')) %}<a href="{{ x.url }}" rel="noopener noreferrer" target="_blank">{{ x.title }}</a>{% else %}{{ x.title }}{% endif %}</span>
+    <span class="line">{{ x.authors }}{% if x.year %}, {{ x.year }}{% endif %}{% if x.venue %}, {{ x.venue }}{% endif %}{% if x.rating %}, <span title="Rated {{ x.rating }} of 5">{{ '★' * x.rating }}</span>{% endif %}</span>
+    {% if x.why_relevant %}<span class="body clamp-2">{{ x.why_relevant }}</span>{% elif summary and x.summary %}<span class="body clamp-2">{{ x.summary }}</span>{% endif %}
+    <span class="row-tools">
+      {% if x.status == 'to_read' %}{{ quick('paper', x.id, {'status': 'reading'}, 'Start reading') }}
+      {% elif x.status == 'reading' %}{{ quick('paper', x.id, {'status': 'read'}, 'Mark read') }}{% endif %}
+      {{ edit_link('paper', x.id) }}
+      {% if project_id %}<form method="post" action="{{ url_for('edit.unlink_paper', rid=x.id) }}" class="quick" data-quick><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="project_id" value="{{ project_id }}"><input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}"><button class="qbtn" type="submit">Remove from project</button></form>{% endif %}
+    </span>
+  </span>
+  <span class="chip st-{{ x.status }}">{{ x.status|label|lower }}</span>
+</li>
+{%- endmacro %}

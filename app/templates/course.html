@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "_m.html" import meter, tabbar, dot, edit_link, add_link, quick %}
+{% block title %}{{ d.course.name }} · Pomodoro{% endblock %}
+{% block content %}
+{% set c = d.course %}
+{% set due = d.topics|selectattr('due')|list %}
+<div class="page-head">
+  <p class="crumb"><a href="{{ url_for('views.study') }}">Study</a>{% if c.requirement %} / {{ c.requirement }}{% endif %}</p>
+  <h1 class="with-dot">{{ dot(c.color, 'big') }}{{ c.name }}</h1>
+  <p class="sub">{{ c.credits|n }} credits, {{ c.status|label|lower }}{% if c.mode %}, {{ c.mode|label|lower }}{% endif %}{% if c.term %}, {{ c.term }}{% endif %}{% if c.code %}, {{ c.code }}{% endif %}{% if c.lecturer %}, {{ c.lecturer }}{% endif %}</p>
+  <p class="summary">
+    {% if c.grade is not none %}Passed with <b>{{ c.grade|grade }}</b>.
+    {% elif c.exam_date %}{{ (c.exam_type|label if c.exam_type and c.exam_type != 'unknown' else 'The') }} exam on <b>{{ c.exam_date|dmy }}</b>{% if c.attempt > 1 %}, attempt {{ c.attempt }}{% endif %}.
+    {% else %}No exam date yet.{% endif %}
+    {% if d.topics %}{{ d.topics|length }} topics{% if due %}, <b class="urgent">{{ due|length }} due for review</b>{% endif %}.{% endif %}
+    {{ d.minutes|duration }} studied so far.</p>
+  <div class="head-tools">{{ edit_link('course', c.id, 'Edit course') }}
+    <a href="{{ url_for('plan.new', parent='c:' ~ c.id, next=request.full_path.rstrip('?')) }}">Plan a session</a></div>
+</div>
+
+<div class="grid2">
+  <div>
+    {{ tabbar(tabs, tab, "Course sections") }}
+    {% if tab == 'topics' %}<span id="topics"></span>
+      {% if d.topics %}
+      {% if d.topics|length > 8 %}{{ tabbar(topic_tabs, topic_filter, "Which topics", "pills") }}{% endif %}
+      <div class="mastery">
+        {% for t in topics %}
+        <details class="topic m{{ t.mastery }}{{ ' is-due' if t.due }}" id="t-{{ t.id }}" data-key="topic-{{ t.id }}">
+          <summary>
+            <span class="topic-name">{{ t.name }}</span>
+            <span class="topic-meter">{{ meter(t.mastery, false) }}</span>
+            <small>{% if t.due %}<span class="due">Review now</span>{% elif t.next_review %}Review {{ t.next_review|dmy }}{% else %}Not started{% endif %}{% if t.week %}, week {{ t.week }}{% endif %}{% if t.exam_weight == 'high' %}, high exam weight{% endif %}</small>
+          </summary>
+          <div class="topic-act">
+            <form method="post" action="{{ url_for('edit.practice', rid=t.id) }}" class="practice" data-quick>
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}#t-{{ t.id }}">
+              <p class="meta">How well does it sit right now?</p>
+              <div class="mpick" role="group" aria-label="Mastery">
+                {% for lvl, word in ((0, 'Not yet'), (1, 'Seen it'), (2, 'Can explain'), (3, 'Exam-ready')) %}
+                <button class="mbtn m{{ lvl }}" type="submit" name="mastery" value="{{ lvl }}" aria-pressed="{{ 'true' if t.mastery == lvl else 'false' }}">{{ word }}</button>
+                {% endfor %}
+              </div>
+              <input class="input slim" name="weak_point" maxlength="2000" placeholder="Stuck somewhere? Note it (optional)" aria-label="Weak point">
+            </form>
+            {% if t.weak_points %}<div class="weak"><span class="meta">Weak points</span><div class="small-prose prose">{{ t.weak_points|md }}</div></div>{% endif %}
+            <p class="topic-links">{{ edit_link('topic', t.id, 'Edit topic') }}<a href="{{ url_for('plan.new', parent='c:' ~ c.id, next=request.full_path.rstrip('?')) }}">Plan a session</a></p>
+          </div>
+        </details>
+        {% else %}<p class="empty">No topics here. Nice.</p>
+        {% endfor %}
+      </div>
+      <div class="legend"><span><i class="k-m1"></i>1 seen</span><span><i class="k-m2"></i>2 can explain</span><span><i class="k-m3"></i>3 exam-ready</span><span class="legend-tip">Click a topic to record practice.</span></div>
+      {% else %}<p class="hint">No topics yet. Add them one by one below, or ask Claude: <span class="prompt">“Add the topics of {{ c.name }} from the module handbook.”</span></p>{% endif %}
+      <p class="add-row">{{ add_link('topic', 'Topic', {'course_id': c.id}) }}</p>
+    {% elif tab == 'notes' %}
+      <p class="tab-actions"><a class="btn btn-quiet" href="{{ url_for('notes.new', parent='c:' ~ c.id) }}">New note</a></p>
+      <ul class="list">{% for n in d.notes[:30] %}<li><a class="grow title" href="{{ url_for('views.note', nid=n.id) }}">{{ n.title|numbered(n.number) }}</a>{% if n.kind == 'exercise' %}<span class="tag">sheet</span>{% endif %}{% if n.status == 'draft' %}<span class="tag">draft</span>{% endif %}</li>{% else %}<li class="empty">No notes yet.</li>{% endfor %}</ul>
+      {% if d.notes|length > 30 %}<p class="more-link"><a href="{{ url_for('notes.index', parent='c:' ~ c.id) }}">All {{ d.notes|length }} notes, with search</a></p>{% endif %}
+    {% else %}
+      {% set log_shown = 10 %}{% include "_log.html" with context %}
+      {% if counts.log > 10 %}<p class="more-link"><a href="{{ url_for('views.log', parent='c:' ~ c.id) }}">All {{ counts.log }} entries in the log</a></p>{% endif %}
+      <p class="add-row">{{ add_link('log_entry', 'Log entry', {'parent': 'c:' ~ c.id}) }}</p>
+    {% endif %}
+  </div>
+  <aside class="stack-lg">
+    <section class="card"><h2>Deadlines {{ add_link('deadline', 'Add', {'parent': 'c:' ~ c.id}) }}</h2>{% set shown = 4 %}{% with deadlines = d.deadlines %}{% include "_deadlines.html" %}{% endwith %}</section>
+    {% if c.materials_url and (c.materials_url.startswith('https://') or c.materials_url.startswith('http://')) %}<section class="card"><h2>Materials</h2><a href="{{ c.materials_url }}" rel="noopener noreferrer" target="_blank">Open course folder</a></section>{% endif %}
+    {% if c.notes %}<section class="card"><h2>About</h2><div class="prose small-prose clamp-box">{{ c.notes|md }}</div></section>{% endif %}
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Delete session · Pomodoro{% endblock %}
+{% block content %}
+<section class="narrow">
+  <h1>Delete “{{ s.title }}”?</h1>
+  <p class="lead">The session and its goals are removed for good.{% if s.status == 'done' %} Its log entry stays.{% endif %} This can't be undone.</p>
+  <form method="post" class="actions">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ back }}">
+    <button class="btn btn-danger" type="submit">Delete session</button>
+    <a class="btn btn-quiet" href="{{ url_for('plan.edit', sid=s.id, next=back) }}">Keep it</a>
+  </form>
+</section>
+{% endblock %}

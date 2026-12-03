@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Delete {{ spec.noun }} · Pomodoro{% endblock %}
+{% block live %}{% endblock %}
+{% block content %}
+<div class="narrow">
+  <h1>Delete this {{ spec.noun }}?</h1>
+  <p class="lead"><b>{{ name }}</b></p>
+  <p>{% if warning %}{{ warning }} {% endif %}This can't be undone.</p>
+  <form method="post" class="actions">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ back }}">
+    <button class="btn btn-danger" type="submit">Delete {{ spec.noun }}</button>
+    <a class="btn btn-quiet" href="{{ cancel }}">Keep it</a>
+  </form>
+</div>
+{% endblock %}

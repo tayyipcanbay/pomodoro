@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% from "_m.html" import review_list, deadline_list, add_link %}
+{% block title %}Today · Pomodoro{% endblock %}
+{% block bodyclass %}page-today{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='timer.css') }}">{% endblock %}
+{% block hero %}
+<section id="now" class="now" data-phase="focus" aria-label="Timer">
+  <div class="now-in">
+    <div class="info">
+      <p class="ctx"><span id="ctx">Today</span><button class="now-edit link" id="rename" type="button" hidden>Rename</button><a class="now-edit" id="editlink" href="#" hidden>Edit session</a></p>
+      <h1 id="title">Loading your sessions…</h1>
+    </div>
+    <div class="clock" aria-live="off"><span id="clock">--:--</span><span id="tlabel">&nbsp;</span></div>
+    <div class="scale" aria-hidden="true"><div class="fill" id="fill"></div></div>
+    <p class="phase" id="phase"></p>
+    <div class="ctrls">
+      <label class="qlen"><span class="visually-hidden">Length</span><select class="tbtn" id="qlen" aria-label="Focus length">
+        <option value="15">15 min</option><option value="25">25 min</option><option value="30">30 min</option><option value="45">45 min</option>
+        <option value="50">50 min</option><option value="60">60 min</option><option value="90">90 min</option>
+        <option value="open">Open-ended</option></select></label>
+      <button class="tbtn main" id="start" disabled>Start</button>
+      <button class="tbtn" id="skip" disabled>Skip</button>
+      <button class="tbtn" id="reset" disabled>Reset</button>
+      <button class="tbtn" id="plus5" disabled title="Add 5 minutes to this round">+5 min</button>
+      <details class="soundbox" id="soundbox">
+        <summary class="tbtn">Sound</summary>
+        <div class="sound-panel" role="group" aria-label="Sound">
+          <label class="check"><input type="checkbox" id="s-chime"> Chime when a round ends</label>
+          <label class="check"><input type="checkbox" id="s-cues"> Sounds when you start, pause, tick a goal and finish</label>
+          <label class="check"><input type="checkbox" id="s-tick"> Ticking while you focus</label>
+          <label>Background noise while you focus
+            <select class="input" id="s-noise">
+              <option value="off">None</option>
+              <option value="brown">Brown noise, deep and soft</option>
+              <option value="pink">Pink noise, like steady rain</option>
+              <option value="white">White noise, bright</option>
+            </select></label>
+          <label>Volume<input type="range" id="s-volume" min="0" max="100" step="5"></label>
+          <p class="meta">Saved on this device. Breaks stay quiet.</p>
+        </div>
+      </details>
+      <div class="autos">
+        <label class="auto"><input type="checkbox" id="auto"> Start the next round automatically</label>
+        <label class="auto"><input type="checkbox" id="extend"> Keep adding 5 min until I finish</label>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+{% block content %}
+{% if start_left %}{% include "_start.html" %}{% endif %}
+<div class="grid2">
+  <section class="card goals-card" data-live-skip>
+    <h2>Goals <span class="meta" id="gsum">Pick a session to see its goals.</span></h2>
+    <ul class="goals" id="goals"></ul>
+    <form id="goalform" class="row-in" hidden>
+      <input class="input" id="goaltext" maxlength="500" placeholder="Add a goal" aria-label="Add a goal">
+      <button class="btn btn-quiet" type="submit">Add</button>
+    </form>
+    <label class="l" for="notes">Notes for Claude</label>
+    <textarea class="input" id="notes" maxlength="20000" placeholder="What went well, where you got stuck…" disabled></textarea>
+    <button class="btn finish" id="finish" disabled>Finish session</button>
+  </section>
+  <aside class="stack-lg">
+    <section class="card" data-live-skip>
+      <h2>Up next <button class="link qlink" id="quick" type="button" title="Start a focus session now, name it later">Quick start</button></h2>
+      <ul class="q" id="queue"></ul>
+      <details id="addbox">
+        <summary>Add a session</summary>
+        <form id="addform" class="form compact">
+          <label>What<input class="input" id="a-title" maxlength="300" required placeholder="e.g. Sheet 4, exercises 1–2"></label>
+          <label>For<select class="input" id="a-ctx"><option value="">Nothing specific</option></select></label>
+          <div class="three">
+            <label>Focus min<input class="input" id="a-focus" type="number" min="1" max="180" value="25"></label>
+            <label>Break min<input class="input" id="a-break" type="number" min="1" max="60" value="5"></label>
+            <label>Rounds<input class="input" id="a-rounds" type="number" min="1" max="20" value="4"></label>
+          </div>
+          <label>Goals, one per line<textarea class="input small" id="a-goals" maxlength="5000"></textarea></label>
+          <button class="btn" type="submit">Add session</button>
+        </form>
+      </details>
+      <p class="meta plan-more"><a href="{{ url_for('plan.index') }}">Plan other days</a></p>
+      <h3 class="sub-h">Done today <span class="meta" id="donesum"></span></h3>
+      <ul class="q" id="donelist"></ul>
+    </section>
+    <section class="card"><h2>Deadlines {{ add_link('deadline', 'Add') }}</h2>{{ deadline_list(deadlines, 4) }}</section>
+    {% if reviews %}
+    <section class="card"><h2>Due for review <a class="meta" href="{{ url_for('views.study') }}">Study</a></h2>{{ review_list(reviews, 4) }}</section>
+    {% endif %}
+  </aside>
+</div>
+<p class="meta" id="status" role="status" data-live-skip></p>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='timer.js') }}" defer></script>{% endblock %}

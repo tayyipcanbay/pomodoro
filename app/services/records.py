@@ -1,0 +1,526 @@
+"""Create, update and delete for every kind of record (used by the Claude connector).
+
+One rule set for all kinds:
+- An item with an `id` updates that row; only the fields given change.
+- An item without an `id` creates a row; its required fields must be there.
+- Every id that points somewhere (course_id, project_id, topic_ids …) must be the user's own row.
+- A call saves all its items or none of them.
+"""
+
+import logging
+import re
+import uuid
+from functools import lru_cache
+from dataclasses import dataclass, field
+from datetime import date, time, timedelta
+from decimal import Decimal
+from typing import Annotated, Any, Callable, Literal
+
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from sqlalchemy import delete as sql_delete, inspect
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session as DB
+
+from app.models import (
+    COURSE_MODE, COURSE_STATUS, DEADLINE_STATUS, DEADLINE_TYPE, EXAM_TYPE, EXPERIMENT_STATUS, GRADE_SCALES, LEVEL,
+    LOG_STATUS, LOG_TYPE, MILESTONE_STATUS, NOTE_KIND, NOTE_STATUS, PAPER_STATUS, PROJECT_KIND, PROJECT_STATUS,
+    TARGET_KIND, TARGET_PERIOD, Course, Deadline, Experiment, Goal, LogEntry, LogTopic, Milestone, Note, NoteTopic, Paper,
+    Project, ProjectPaper, Requirement, Session, Target, Term, Topic, User,
+)
+from app.services.common import Invalid, iso, num, owned, today
+from app.services.overview import profile as get_profile
+
+log = logging.getLogger(__name__)
+MAX_ITEMS = 50
+REVIEW_GAP = {0: 1, 1: 2, 2: 5, 3: 12}   # mastery → days until the next review
+
+
+# ---------- field types ----------
+
+def _web_url(v: str | None) -> str | None:
+    if v and not (v.startswith("https://") or v.startswith("http://")):
+        raise ValueError("must start with https:// or http://")
+    return v
+
+
+def _color(v: str | None) -> str | None:
+    if v and not re.fullmatch(r"#[0-9a-fA-F]{6}", v):
+        raise ValueError("must look like #3b82f6")
+    return v
+
+
+Id = uuid.UUID
+Name = Annotated[str, Field(min_length=1)]
+Url = Annotated[str, Field(max_length=2000), AfterValidator(_web_url)]
+Txt = Annotated[str, Field(max_length=50_000)]
+LongTxt = Annotated[str, Field(max_length=200_000)]
+
+
+def choice(values: tuple[str, ...]):
+    return Literal[values]  # type: ignore[valid-type]
+
+
+class Item(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    id: Id | None = Field(default=None, description="Give it to update that record; leave it out to create one.")
+
+
+class TermIn(Item):
+    name: Annotated[Name, Field(max_length=60)] | None = Field(None, description="e.g. 'WiSe 26/27'")
+    starts_on: date | None = None
+    ends_on: date | None = None
+    lectures_start: date | None = None
+    lectures_end: date | None = None
+    break_start: date | None = None
+    break_end: date | None = None
+    notes: Txt | None = None
+
+
+class RequirementIn(Item):
+    name: Annotated[Name, Field(max_length=120)] | None = Field(None, description="A curriculum block, e.g. 'Mathematics electives'")
+    required_credits: Annotated[Decimal, Field(ge=0, le=9999)] | None = None
+    position: Annotated[int, Field(ge=0, le=100_000)] | None = None
+    notes: Txt | None = None
+
+
+class CourseIn(Item):
+    name: Annotated[Name, Field(max_length=200)] | None = None
+    term_id: Id | None = None
+    requirement_id: Id | None = Field(None, description="Which curriculum block it counts toward")
+    code: Annotated[str, Field(max_length=60)] | None = None
+    credits: Annotated[Decimal, Field(ge=0, le=999)] | None = None
+    status: choice(COURSE_STATUS) | None = None
+    mode: choice(COURSE_MODE) | None = None
+    exam_type: choice(EXAM_TYPE) | None = None
+    exam_date: date | None = None
+    grade: Annotated[Decimal, Field(ge=0, le=9999)] | None = None
+    counts_for_gpa: bool | None = None
+    attempt: Annotated[int, Field(ge=1, le=10)] | None = None
+    risk: choice(LEVEL) | None = None
+    lecturer: Annotated[str, Field(max_length=200)] | None = None
+    materials_url: Url | None = Field(None, description="Link to the course folder (Drive, Moodle …)")
+    color: Annotated[str, Field(max_length=7), AfterValidator(_color)] | None = None
+    notes: Txt | None = None
+    archived: bool | None = None
+
+
+class TopicIn(Item):
+    course_id: Id | None = Field(None, description="Required when creating")
+    name: Annotated[Name, Field(max_length=300)] | None = None
+    week: Annotated[int, Field(ge=0, le=100)] | None = None
+    exam_weight: choice(LEVEL) | None = None
+    mastery: Annotated[int, Field(ge=0, le=3)] | None = Field(None, description="0 not seen · 1 seen · 2 can explain · 3 exam-ready")
+    last_reviewed: date | None = None
+    next_review: date | None = None
+    weak_points: Txt | None = None
+    source: Annotated[str, Field(max_length=2000)] | None = Field(None, description="Where it is in the material, e.g. 'Script ch. 3, p. 41–48'")
+    position: Annotated[int, Field(ge=0, le=100_000)] | None = None
+
+
+class ProjectIn(Item):
+    title: Annotated[Name, Field(max_length=300)] | None = None
+    course_id: Id | None = Field(None, description="The course it counts as, if any")
+    kind: choice(PROJECT_KIND) | None = None
+    status: choice(PROJECT_STATUS) | None = None
+    question: Txt | None = Field(None, description="The research question")
+    supervisor: Annotated[str, Field(max_length=200)] | None = None
+    collaborators: Txt | None = None
+    starts_on: date | None = None
+    target_on: date | None = None
+    links: Annotated[list["LinkIn"], Field(max_length=30)] | None = None
+
+
+class LinkIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    label: Annotated[str, Field(max_length=200)] = ""
+    url: Annotated[str, Field(min_length=1, max_length=2000), AfterValidator(_web_url)]
+
+
+ProjectIn.model_rebuild()
+
+
+class MilestoneIn(Item):
+    project_id: Id | None = Field(None, description="Required when creating")
+    title: Annotated[Name, Field(max_length=300)] | None = None
+    description: Txt | None = None
+    position: Annotated[int, Field(ge=0, le=100_000)] | None = None
+    target_on: date | None = None
+    status: choice(MILESTONE_STATUS) | None = None
+    done_on: date | None = None
+
+
+class PaperIn(Item):
+    title: Annotated[Name, Field(max_length=2000)] | None = None
+    authors: Annotated[str, Field(max_length=5000)] | None = None
+    year: Annotated[int, Field(ge=1000, le=2200)] | None = None
+    venue: Annotated[str, Field(max_length=300)] | None = None
+    url: Url | None = None
+    doi: Annotated[str, Field(max_length=200)] | None = None
+    status: choice(PAPER_STATUS) | None = None
+    rating: Annotated[int, Field(ge=1, le=5)] | None = None
+    summary: Txt | None = None
+    notes: Txt | None = None
+    tags: Annotated[list[Annotated[str, Field(min_length=1, max_length=60)]], Field(max_length=30)] | None = None
+    link_project_id: Id | None = Field(None, description="Link the paper to this project")
+    why_relevant: Annotated[str, Field(max_length=2000)] | None = Field(None, description="Why it matters for link_project_id")
+    unlink_project_id: Id | None = Field(None, description="Remove the paper's link to this project")
+
+
+class ExperimentIn(Item):
+    project_id: Id | None = Field(None, description="Required when creating")
+    title: Annotated[Name, Field(max_length=300)] | None = None
+    hypothesis: Txt | None = None
+    setup: Txt | None = None
+    status: choice(EXPERIMENT_STATUS) | None = None
+    result: Txt | None = None
+    results_url: Url | None = None
+    started_on: date | None = None
+    finished_on: date | None = None
+
+
+class NoteIn(Item):
+    title: Annotated[Name, Field(max_length=300)] | None = None
+    course_id: Id | None = Field(None, description="A note belongs to a course or a project (or neither), never both")
+    project_id: Id | None = None
+    kind: choice(NOTE_KIND) | None = None
+    number: Annotated[int, Field(ge=0, le=10_000)] | None = Field(None, description="Lecture or chapter number")
+    note_date: date | None = None
+    source_url: Url | None = None
+    status: choice(NOTE_STATUS) | None = None
+    body: LongTxt | None = Field(None, description=(
+        "Markdown. Maths: $…$ inline, $$…$$ display (LaTeX). Code: ```python fences. "
+        "Foldable: '::: solution [title]' / '::: hint' … ':::'. Boxes: ::: definition / theorem / example / note / warning. "
+        "Figures: ```tikz [caption] fence with a TikZ/pgfplots picture (no \\documentclass); drawn on save."))
+    topic_ids: Annotated[list[Id], Field(max_length=50)] | None = Field(None, description="Replaces the note's topics")
+
+
+class DeadlineIn(Item):
+    title: Annotated[Name, Field(max_length=300)] | None = None
+    course_id: Id | None = None
+    project_id: Id | None = None
+    type: choice(DEADLINE_TYPE) | None = None
+    due_on: date | None = Field(None, description="Required when creating")
+    due_time: time | None = None
+    confirmed: bool | None = Field(None, description="False = an estimate, not from an official source")
+    status: choice(DEADLINE_STATUS) | None = None
+    notes: Txt | None = None
+    calendar_event_id: Annotated[str, Field(max_length=200)] | None = None
+
+
+class LogIn(Item):
+    title: Annotated[Name, Field(max_length=300)] | None = None
+    occurred_on: date | None = Field(None, description="Default: today")
+    course_id: Id | None = None
+    project_id: Id | None = None
+    experiment_id: Id | None = None
+    type: choice(LOG_TYPE) | None = None
+    minutes: Annotated[int, Field(ge=0, le=100_000)] | None = None
+    score_pct: Annotated[Decimal, Field(ge=0, le=100)] | None = Field(None, description="Mock exams only")
+    takeaways: Txt | None = Field(None, description="1–2 lines: what clicked, what didn't")
+    body: LongTxt | None = None
+    next_actions: Txt | None = None
+    status: choice(LOG_STATUS) | None = None
+    reviewed: bool | None = Field(None, description="True once Claude has gone through it with the user")
+    topic_ids: Annotated[list[Id], Field(max_length=50)] | None = Field(None, description="Replaces the entry's topics")
+
+
+class TargetIn(Item):
+    kind: choice(TARGET_KIND) | None = Field(None, description=(
+        "focus_minutes: minutes of focus · active_days: days with any study (weekly, max 7) · sessions_done: finished sessions"))
+    period: choice(TARGET_PERIOD) | None = Field(None, description="day or week (weeks start on Monday)")
+    amount: Annotated[int, Field(ge=1, le=10_000)] | None = Field(None, description="e.g. 600 focus minutes a week")
+    starts_on: date | None = Field(None, description="Default: today. Earlier periods aren't counted.")
+    archived: bool | None = None
+
+
+class ProfileIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    institution: Annotated[str, Field(max_length=200)] | None = None
+    programme: Annotated[str, Field(max_length=200)] | None = None
+    total_credits: Annotated[Decimal, Field(ge=0, le=9999)] | None = None
+    grade_scale: choice(GRADE_SCALES) | None = None
+    passing_grade: Annotated[Decimal, Field(ge=0, le=9999)] | None = None
+    gpa_target: Annotated[Decimal, Field(ge=0, le=9999)] | None = None
+    context: Annotated[str, Field(max_length=20_000)] | None = Field(None, description="Markdown: rules, goals, anything Claude should remember. Replaces the old text.")
+    timezone: Annotated[str, Field(max_length=64)] | None = Field(None, description="IANA name, e.g. Europe/Berlin")
+
+
+# ---------- kinds ----------
+
+@dataclass
+class Kind:
+    model: type
+    schema: type[Item]
+    required: tuple[str, ...]
+    refs: dict[str, type] = field(default_factory=dict)
+    topic_link: tuple[type, str] | None = None           # (link model, its column for this row)
+    after: Callable[[DB, User, Any, dict], None] | None = None
+    extra: tuple[str, ...] = ()                          # input fields that are not columns
+
+
+def _paper_links(db: DB, user: User, paper: Paper, extra: dict) -> None:
+    if extra.get("unlink_project_id"):
+        pid = owned(db, Project, user, extra["unlink_project_id"]).id
+        db.execute(sql_delete(ProjectPaper).where(ProjectPaper.user_id == user.id, ProjectPaper.project_id == pid,
+                                                  ProjectPaper.paper_id == paper.id))
+    if extra.get("link_project_id"):
+        pid = owned(db, Project, user, extra["link_project_id"]).id
+        link = db.get(ProjectPaper, (pid, paper.id))
+        if link is None:
+            db.add(ProjectPaper(user_id=user.id, project_id=pid, paper_id=paper.id, why_relevant=extra.get("why_relevant") or ""))
+        elif extra.get("why_relevant") is not None:
+            link.why_relevant = extra["why_relevant"]
+    elif extra.get("why_relevant") is not None:
+        raise Invalid("why_relevant needs link_project_id.")
+
+
+def _links_to_json(db: DB, user: User, project: Project, extra: dict) -> None:
+    if "links" in extra:
+        project.links = [l.model_dump() if isinstance(l, BaseModel) else l for l in (extra["links"] or [])]
+
+
+KINDS: dict[str, Kind] = {
+    "term": Kind(Term, TermIn, ("name",)),
+    "requirement": Kind(Requirement, RequirementIn, ("name",)),
+    "course": Kind(Course, CourseIn, ("name",), refs={"term_id": Term, "requirement_id": Requirement}),
+    "topic": Kind(Topic, TopicIn, ("course_id", "name"), refs={"course_id": Course}),
+    "project": Kind(Project, ProjectIn, ("title",), refs={"course_id": Course}, after=_links_to_json, extra=("links",)),
+    "milestone": Kind(Milestone, MilestoneIn, ("project_id", "title"), refs={"project_id": Project}),
+    "paper": Kind(Paper, PaperIn, ("title",), after=_paper_links,
+                  extra=("link_project_id", "why_relevant", "unlink_project_id")),
+    "experiment": Kind(Experiment, ExperimentIn, ("project_id", "title"), refs={"project_id": Project}),
+    "note": Kind(Note, NoteIn, ("title",), refs={"course_id": Course, "project_id": Project},
+                 topic_link=(NoteTopic, "note_id")),
+    "deadline": Kind(Deadline, DeadlineIn, ("title", "due_on"), refs={"course_id": Course, "project_id": Project}),
+    "log_entry": Kind(LogEntry, LogIn, ("title",), refs={"course_id": Course, "project_id": Project, "experiment_id": Experiment},
+                      topic_link=(LogTopic, "log_id")),
+    "target": Kind(Target, TargetIn, ("kind", "period", "amount")),
+}
+
+# Deletable also: sessions and their goals.
+DELETABLE = {**{k: v.model for k, v in KINDS.items()}, "session": Session, "goal": Goal}  # includes "target"
+SHORTEN = ("body", "context")
+TEXT_HEAVY = ("note", "log_entry")    # counted against the plan's storage
+
+
+# ---------- helpers ----------
+
+def dump(row) -> dict:
+    out = {}
+    for col in inspect(type(row)).columns:
+        key = col.key
+        if key == "user_id":
+            continue
+        v = getattr(row, key)
+        if isinstance(v, uuid.UUID):
+            v = str(v)
+        elif isinstance(v, (date, time)):
+            v = iso(v)
+        elif isinstance(v, Decimal):
+            v = num(v)
+        elif key in ("created_at", "updated_at"):
+            continue
+        if key in SHORTEN and isinstance(v, str) and len(v) > 400:
+            v = f"[{len(v)} characters]"
+        out[key] = v
+    return out
+
+
+def _set_topics(db: DB, user: User, link: tuple[type, str], row_id, topic_ids) -> None:
+    model, col = link
+    db.execute(sql_delete(model).where(model.user_id == user.id, getattr(model, col) == row_id))
+    for tid in dict.fromkeys(topic_ids or []):
+        db.add(model(user_id=user.id, **{col: row_id}, topic_id=owned(db, Topic, user, tid).id))
+
+
+def _save_one(db: DB, user: User, spec: Kind, item: Item) -> dict:
+    fields = item.model_dump(exclude_unset=True)
+    rid = fields.pop("id", None)
+    topic_ids = fields.pop("topic_ids", None) if spec.topic_link else None
+    has_topics = spec.topic_link and "topic_ids" in item.model_fields_set
+    extra = {k: getattr(item, k) for k in spec.extra if k in item.model_fields_set}
+    for k in spec.extra:
+        fields.pop(k, None)
+
+    if rid is not None:
+        row = owned(db, spec.model, user, rid)
+    else:
+        missing = [k for k in spec.required if fields.get(k) in (None, "")]
+        if missing:
+            raise Invalid(f"New {spec.model.__tablename__[:-1].replace('_', ' ')} needs: {', '.join(missing)}.")
+        row = spec.model(user_id=user.id)
+        if spec.model is LogEntry and fields.get("occurred_on") is None:
+            fields["occurred_on"] = today(user)
+        if spec.model is Target and fields.get("starts_on") is None:
+            fields["starts_on"] = today(user)
+
+    table = spec.model.__table__
+    for k, v in fields.items():
+        if k in spec.refs:
+            v = None if v is None else owned(db, spec.refs[k], user, v).id
+        if v is None and not table.c[k].nullable:
+            if k in spec.required:
+                raise Invalid(f"{k} can't be empty.")
+            if table.c[k].type.python_type is str:
+                v = ""
+            elif table.c[k].type.python_type is list:
+                v = []
+            elif rid is None:
+                continue                      # keep the column default
+            else:
+                raise Invalid(f"{k} can't be empty.")
+        setattr(row, k, v)
+
+    if spec.model is Target and row.kind == "active_days" and (row.period != "week" or row.amount > 7):
+        raise Invalid("Study days are counted per week, at most 7.")
+    if getattr(row, "course_id", None) and getattr(row, "project_id", None):
+        raise Invalid("It belongs to a course or a project, not both.")
+    if spec.model is Topic and fields.get("mastery") and "next_review" not in fields:
+        row.next_review = _next_review(user, row.mastery)
+    if spec.model is Milestone and "status" in fields:            # done_on follows the status unless given
+        if row.status == "done" and row.done_on is None:
+            row.done_on = today(user)
+        elif row.status != "done" and not fields.get("done_on"):
+            row.done_on = None
+    if spec.model is Experiment and "status" in fields:
+        if row.status != "planned" and row.started_on is None:
+            row.started_on = today(user)
+        if row.status in ("done", "failed", "abandoned") and row.finished_on is None:
+            row.finished_on = today(user)
+
+    db.add(row)
+    db.flush()
+    if has_topics:
+        _set_topics(db, user, spec.topic_link, row.id, topic_ids)
+    if spec.after:
+        spec.after(db, user, row, extra)
+    db.flush()
+    return dump(row)
+
+
+def _commit(db: DB, work: Callable[[], Any]):
+    try:
+        result = work()
+        db.commit()
+        return result
+    except IntegrityError as e:
+        db.rollback()
+        msg = str(e.orig) if e.orig else ""
+        if "unique" in msg.lower() or "duplicate" in msg.lower():
+            raise Invalid("That would duplicate an existing record (same name?).")
+        raise Invalid("That breaks a rule of the data (for example a date order or a link).")
+    except Exception:
+        db.rollback()
+        raise
+
+
+# ---------- public ----------
+
+def save(db: DB, user: User, kind: str, items: list[Item]) -> list[dict]:
+    spec = KINDS[kind]
+    if not items:
+        raise Invalid("Nothing to save.")
+    if len(items) > MAX_ITEMS:
+        raise Invalid(f"At most {MAX_ITEMS} items per call.")
+    def work():
+        from app import plans                          # here, to keep imports one-way
+        tracked = kind in TEXT_HEAVY
+        before = plans.text_bytes(db, user) if tracked else 0
+        out = [_save_one(db, user, spec, it) for it in items]
+        if tracked:
+            plans.check_text(db, user, before)
+        return out
+    out = _commit(db, work)
+    if kind == "note":
+        _draw_figures(db, user, items, out)
+    return out
+
+
+def _draw_figures(db: DB, user: User, items: list[Item], out: list[dict]) -> None:
+    """After the notes are saved: draw their ```tikz figures and report problems under "figures" for Claude.
+    A failure here never undoes the save."""
+    from app import figures
+    for item, saved in zip(items, out):
+        if item.body is None:                          # body unchanged: its figures are as they were
+            continue
+        try:
+            result = figures.ensure(db, user, item.body, note_id=uuid.UUID(saved["id"]))
+        except Exception:
+            db.rollback()
+            log.exception("drawing figures failed")
+            result = {"problems": ["The figures couldn't be drawn right now. Save the note again to retry."]}
+        if result:
+            saved["figures"] = result
+
+
+def delete(db: DB, user: User, kind: str, ids: list) -> int:
+    model = DELETABLE.get(kind)
+    if model is None:
+        raise Invalid(f"Unknown kind {kind!r}.")
+    if not ids or len(ids) > MAX_ITEMS:
+        raise Invalid(f"Give 1–{MAX_ITEMS} ids.")
+
+    def work():
+        rows = [owned(db, model, user, i) for i in ids]
+        for r in rows:
+            db.delete(r)
+        return len(rows)
+    return _commit(db, work)
+
+
+def _next_review(user: User, mastery: int) -> date:
+    return today(user) + timedelta(days=REVIEW_GAP.get(mastery, 2))
+
+
+def review_topic(db: DB, user: User, topic_id, mastery: int, weak_point: str | None = None,
+                 clear_weak_points: bool = False) -> dict:
+    """Record a practice result: sets mastery, last reviewed = today, and the next review date.
+
+    Spacing: mastery 1 → 2 days, 2 → 5 days, 3 → 12 days. A drop in mastery → review tomorrow.
+    """
+    if not 0 <= mastery <= 3:
+        raise Invalid("mastery is 0–3.")
+    if weak_point and len(weak_point) > 2000:
+        raise Invalid("weak_point is too long.")
+
+    def work():
+        t = owned(db, Topic, user, topic_id)
+        dropped = mastery < t.mastery
+        t.mastery = mastery
+        t.last_reviewed = today(user)
+        t.next_review = today(user) + timedelta(days=1) if dropped else _next_review(user, mastery)
+        if clear_weak_points:
+            t.weak_points = ""
+        if weak_point:
+            line = f"- {today(user).isoformat()}: {weak_point.strip()}"
+            t.weak_points = f"{t.weak_points.rstrip()}\n{line}".strip() if t.weak_points else line
+        db.flush()
+        return dump(t)
+    return _commit(db, work)
+
+
+@lru_cache(maxsize=1)
+def _timezones() -> frozenset:
+    from zoneinfo import available_timezones
+    return frozenset(available_timezones())
+
+
+def save_profile(db: DB, user: User, data: ProfileIn) -> dict:
+    fields = data.model_dump(exclude_unset=True)
+    if "timezone" in fields and fields["timezone"] not in _timezones():     # a fixed list: never a file path
+        raise Invalid("Unknown timezone. Use an IANA name like Europe/Berlin.")
+
+    def work():
+        p = get_profile(db, user)
+        for k, v in fields.items():
+            if k == "timezone":
+                user.timezone = v
+                continue
+            if v is None and k in ("institution", "programme", "context"):
+                v = ""
+            if v is None and k == "grade_scale":
+                raise Invalid("grade_scale can't be empty.")
+            setattr(p, k, v)
+        db.flush()
+        return {**dump(p), "timezone": user.timezone}
+    return _commit(db, work)

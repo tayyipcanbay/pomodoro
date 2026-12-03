@@ -1,0 +1,26 @@
+{
+  "name": "pomodoro",
+  "displayName": "Pomodoro",
+  "version": "1.2.0",
+  "description": "Connects Claude to your Pomodoro account and adds skills for setting up your studies, studying, focus sessions, weekly reviews and research.",
+  "author": {
+    "name": "Tayyip Canbay",
+    "url": "https://tayyipcanbay.dev"
+  },
+  "homepage": "https://pomodoro.tayyipcanbay.dev",
+  "license": "MIT",
+  "keywords": [
+    "study",
+    "pomodoro",
+    "university",
+    "focus",
+    "spaced repetition",
+    "research"
+  ],
+  "mcpServers": {
+    "pomodoro": {
+      "type": "http",
+      "url": "https://pomodoro.tayyipcanbay.dev/mcp"
+    }
+  }
+}

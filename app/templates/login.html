@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Sign in · Pomodoro{% endblock %}
+{% block content %}
+<section class="hero">
+  <img class="hero-mark" src="{{ url_for('static', filename='tomato.svg') }}" alt="" width="44" height="44">
+  <h1>Plan with Claude. Focus here.</h1>
+  <p class="lead">Your study sessions, goals and focus rounds in one place. Pomodoro is invite only for now.</p>
+  {% if invited %}<p class="saved">You've been invited. Sign in with Google and your code is filled in for you.</p>{% endif %}
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <div>{% if config.GOOGLE_LOGIN %}<a class="btn" href="{{ url_for('auth.google_start') }}">Continue with Google</a>{% endif %}
+    {% if config.DEV_LOGIN %}<a class="btn{{ ' btn-quiet' if config.GOOGLE_LOGIN }}" href="{{ url_for('auth.dev_login') }}">Dev sign-in</a>{% endif %}</div>
+  <p class="fine">We only read your name and email address from Google.</p>
+</section>
+{% endblock %}

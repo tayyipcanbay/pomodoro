@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Invite code · Pomodoro{% endblock %}
+{% block signin %}{% endblock %}{# already signed in with Google here; "Sign in" in the corner only confused #}
+{% block content %}
+<section class="panel narrow">
+  <h1>Enter your invite code</h1>
+  <p class="lead">Signed in with Google as <strong>{{ email }}</strong>. Pomodoro is invite only, so you need a code once.</p>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="code">Invite code</label>
+    <input id="code" name="code" class="input code" placeholder="ABCD-EFGH-JKMN-PQRS" autocomplete="off"
+           autocapitalize="characters" spellcheck="false" maxlength="40" required autofocus value="{{ code }}">
+    <button class="btn" type="submit">Create my account</button>
+  </form>
+  <p class="fine">Wrong Google account? <a href="{{ url_for('auth.login') }}">Start again</a>.</p>
+</section>
+{% endblock %}

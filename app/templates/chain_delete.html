@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Delete chain · Pomodoro{% endblock %}
+{% block content %}
+<section class="narrow">
+  <h1>Delete “{{ title }}”?</h1>
+  <p class="lead">The chain goes away. Your focus time and log stay as they are.</p>
+  <form method="post" class="actions">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-danger" type="submit">Delete chain</button>
+    <a class="btn btn-quiet" href="{{ url_for('chains.edit', tid=t.id) }}">Keep it</a>
+  </form>
+</section>
+{% endblock %}

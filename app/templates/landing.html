@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Pomodoro — study with Claude{% endblock %}
+{% block live %}{% endblock %}
+{% block bodyclass %}page-landing{% endblock %}
+{% block content %}
+
+<section class="lp-hero">
+  <h1>Study with Claude.<br>Focus here.</h1>
+  <p class="lp-lead">Plan your week with Claude, keep your courses, notes and research in one place, and run the focus timer on the site. A quiet study desk for students.</p>
+  <div class="lp-cta">
+    <a class="btn btn-big" href="{{ url_for('auth.google_start') }}">{{ 'Sign in with Google' if config.GOOGLE_LOGIN else 'Dev sign-in' }}</a>
+    {% if request_email %}<a class="btn btn-big btn-quiet" href="mailto:{{ request_email }}?subject=Pomodoro%20early%20access">Request access</a>{% endif %}
+  </div>
+  <p class="lp-note">Invite-only. Got an invite link? Open it and sign in, your code is filled in. Already have an account? Just sign in.{% if request_email %} No invite yet? Request access and we'll send you one.{% endif %}</p>
+  <div class="shot shot-hero">
+    <img src="{{ url_for('static', filename='landing/today.png') }}" alt="The Pomodoro timer running a focus session, with goals and the day's plan" width="1500" height="1008" loading="eager">
+  </div>
+</section>
+
+<section class="lp-row">
+  <div class="lp-text">
+    <h2>See your focus add up</h2>
+    <p>Every finished round is logged, so your week is right there: hours per course, a chart of your focused days, and “don't break the chain” goals to keep a streak alive without nagging you.</p>
+  </div>
+  <div class="shot"><img src="{{ url_for('static', filename='landing/focus.png') }}" alt="A bar chart of focus minutes per day over two weeks" width="1400" height="262" loading="lazy"></div>
+</section>
+
+<section class="lp-row reverse">
+  <div class="lp-text">
+    <h2>Notes that keep your maths</h2>
+    <p>Move your lecture notes and exercise sheets in and they stay exactly as they should: real LaTeX, highlighted code, and solutions you can fold away until you've tried the problem yourself.</p>
+  </div>
+  <div class="shot"><img src="{{ url_for('static', filename='landing/note.png') }}" alt="A study note with rendered mathematics, a foldable solution, a definition box and highlighted Python code" width="1500" height="1160" loading="lazy"></div>
+</section>
+
+<section class="lp-skills">
+  <h2>What Claude can do</h2>
+  <p class="lp-skills-sub">Install the plugin and these turn on by themselves. You just ask, in plain words.</p>
+  <div class="lp-skill-grid">
+    <div class="lp-skill"><h3>Set up your studies</h3><p>Your transcript, handbook or timetable becomes courses, topics and deadlines. Notes move in from Notion or PDFs.</p></div>
+    <div class="lp-skill"><h3>Study and get unstuck</h3><p>What to study next, lecture notes, exercises tutored hint by hint, mock exams, and a record of what you know.</p></div>
+    <div class="lp-skill"><h3>Run focus sessions</h3><p>Plans your day onto the timer with concrete goals, then checks in afterwards and logs what you did.</p></div>
+    <div class="lp-skill"><h3>Weekly review</h3><p>Looks at your week, how much you studied, what's due, then plans the next one honestly.</p></div>
+    <div class="lp-skill"><h3>Research &amp; thesis</h3><p>Runs a project: milestones, a paper library, experiments, and briefs for supervisor meetings.</p></div>
+  </div>
+  <p class="lp-skills-link">
+    <a class="btn btn-big" href="{{ plugin_repo_url }}">Browse the skills on GitHub</a>
+    <span class="lp-skills-hint">Open source · <code>{{ plugin_marketplace }}</code></span>
+  </p>
+</section>
+
+<section class="lp-steps">
+  <h2>How it works</h2>
+  <ol>
+    <li><span class="lp-n">1</span><b>Connect Claude</b><span>Plan your week in chat. Claude writes sessions, notes and deadlines straight into your desk.</span></li>
+    <li><span class="lp-n">2</span><b>Focus</b><span>Run the timer here, tick your goals, keep a chain going. Sounds and a calm clock, nothing noisy.</span></li>
+    <li><span class="lp-n">3</span><b>Review</b><span>Claude logs what you did and tracks what you know, so next week's plan is built on it.</span></li>
+  </ol>
+</section>
+
+<section class="lp-end">
+  <h2>Ready to focus?</h2>
+  <div class="lp-cta">
+    <a class="btn btn-big" href="{{ url_for('auth.google_start') }}">{{ 'Sign in with Google' if config.GOOGLE_LOGIN else 'Dev sign-in' }}</a>
+    {% if request_email %}<a class="btn btn-big btn-quiet" href="mailto:{{ request_email }}?subject=Pomodoro%20early%20access">Request access</a>{% endif %}
+  </div>
+  <p class="lp-fine">We only read your name and email address from Google.</p>
+</section>
+
+{% endblock %}

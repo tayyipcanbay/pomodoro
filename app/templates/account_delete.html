@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Delete account · Pomodoro{% endblock %}
+{% block live %}{% endblock %}
+{% block content %}
+<section class="narrow">
+  <h1>Delete your account?</h1>
+  <p class="lead">Everything goes: sessions, notes, courses, projects, log, chains, and Claude's access. This can't be undone. <a href="{{ url_for('account.export') }}">Download your data</a> first if you want a copy.</p>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" class="form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Type <strong>{{ g.user.email }}</strong> to confirm<input class="input" name="email" autocomplete="off" spellcheck="false" required></label>
+    <div class="actions">
+      <button class="btn btn-danger" type="submit">Delete my account</button>
+      <a class="btn btn-quiet" href="{{ url_for('views.settings') }}">Keep it</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

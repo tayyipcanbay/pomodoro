@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit session' if s else 'New session' }} · Pomodoro{% endblock %}
+{% block live %}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p class="crumb"><a href="{{ back }}">Back</a></p>
+  <h1>{{ 'Edit session' if s else 'New session' }}</h1>
+  {% if s and s.status == 'done' %}<p class="sub">Finished{% if s.focused_minutes %}, {{ s.focused_minutes }} minutes focused{% endif %}. Changes here don't change its log entry.</p>{% endif %}
+</div>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<form method="post" class="form session-form" action="{{ url_for('plan.edit', sid=s.id) if s else url_for('plan.new') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="next" value="{{ back }}">
+  <label>What<input class="input" name="title" maxlength="300" required value="{{ d.title }}" placeholder="e.g. Sheet 4, exercises 1–2"></label>
+  <div class="two">
+    <label>For<select class="input" name="parent">
+      <option value="">Nothing specific</option>
+      {% if courses %}<optgroup label="Courses">{% for v, n in courses %}<option value="{{ v }}" {% if v == d.parent %}selected{% endif %}>{{ n }}</option>{% endfor %}</optgroup>{% endif %}
+      {% if projects %}<optgroup label="Projects">{% for v, n in projects %}<option value="{{ v }}" {% if v == d.parent %}selected{% endif %}>{{ n }}</option>{% endfor %}</optgroup>{% endif %}
+    </select></label>
+    <label>Day<input class="input" name="planned_on" type="date" required value="{{ d.planned_on }}"></label>
+  </div>
+  <div class="three">
+    <label>Focus min<input class="input" name="focus_min" type="number" min="1" max="180" value="{{ d.focus_min }}"></label>
+    <label>Break min<input class="input" name="break_min" type="number" min="1" max="60" value="{{ d.break_min }}"></label>
+    <label>Rounds<input class="input" name="rounds" type="number" min="1" max="20" value="{{ d.rounds }}"></label>
+  </div>
+  <label class="check"><input type="checkbox" name="open_ended" value="1" {% if d.open_ended %}checked{% endif %}> Open-ended — count up with no breaks, finish when you're done (ignores break and rounds)</label>
+
+  <fieldset class="goals-edit">
+    <legend>Goals</legend>
+    {% for gl in d.goals %}
+    <div class="goal-edit">
+      <input type="hidden" name="goal_id" value="{{ gl.id }}">
+      {% if gl.done %}<input type="hidden" name="goal_done" value="{{ gl.id }}">{% endif %}
+      <input class="input" name="goal_text" maxlength="500" value="{{ gl.text }}" aria-label="Goal {{ loop.index }}">
+      <label class="remove"><input type="checkbox" name="goal_remove" value="{{ gl.id }}" {% if gl.removed %}checked{% endif %}> Remove</label>
+      {% if gl.done %}<span class="tag good">done</span>{% endif %}
+    </div>
+    {% endfor %}
+    <label>{{ 'More goals' if d.goals else 'Goals' }}, one per line<textarea class="input small" name="new_goals" maxlength="10000" placeholder="Solve exercise 1 (a)–(c)&#10;Check the stability region numerically">{{ d.new_goals }}</textarea></label>
+  </fieldset>
+
+  {% if not s or s.status in ('planned', 'skipped') %}
+  <label class="check"><input type="checkbox" name="status" value="skipped" {% if d.status == 'skipped' %}checked{% endif %}> Skip this session (it stays in the plan, crossed out)</label>
+  {% if s %}<input type="hidden" name="status" value="planned">{% endif %}
+  {% endif %}
+
+  <div class="actions">
+    <button class="btn" type="submit">{{ 'Save session' if s else 'Add session' }}</button>
+    <a class="btn btn-quiet" href="{{ back }}">Cancel</a>
+    {% if s %}<a class="delete-link" href="{{ url_for('plan.delete', sid=s.id, next=back) }}">Delete session</a>{% endif %}
+  </div>
+</form>
+{% endblock %}

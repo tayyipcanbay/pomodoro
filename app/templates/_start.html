@@ -1,0 +1,23 @@
+{# Getting started on Today: ticks itself off from the user's data. Hidden for good with "Hide". #}
+{% set text = {
+  "connect": ("Connect Claude", "Easiest: install the Pomodoro plugin in Claude (Customize, Plugins). Or add just the connector: Settings, Connectors, Add custom connector, then paste <code class=\"inline-copy\">" ~ mcp_url ~ "</code>.", url_for('views.guide') ~ "#connect", "Show me how"),
+  "setup": ("Add your courses", "Ask Claude in a new chat: <span class=\"prompt\">“Set up my semester in Pomodoro: my courses are …”</span> Attach your exam regulations if you have them. Or add a course yourself under Study.", url_for('views.guide') ~ "#setup", "Example prompts"),
+  "plan": ("Plan a focus session", "Ask Claude to plan your day, or add one yourself under Plan.", url_for('plan.new', next='/'), "Add a session"),
+  "focus": ("Run the timer and press Finish", "Start the session above, tick your goals, write a line for Claude, then Finish.", None, None),
+  "chain": ("Start a chain", "A small promise to keep each day or week, like studying on 4 days a week.", url_for('chains.new'), "Start a chain"),
+} %}
+<section class="start{{ ' is-welcome' if welcome }}" data-dismiss="start" aria-labelledby="start-h">
+  <div class="start-head">
+    <h2 id="start-h">{{ 'Welcome! ' if welcome }}Getting started <span class="meta">{{ 5 - start_left }} of 5 done</span></h2>
+    <span class="start-links"><a href="{{ url_for('views.guide') }}">Read the guide</a><button class="link" type="button" data-dismiss-button>Hide</button></span>
+  </div>
+  <ol class="start-steps">
+    {% for s in start %}{% set t = text[s.key] %}
+    <li class="{{ 'done' if s.done }}">
+      <span class="start-mark" aria-hidden="true">{% if s.done %}<svg viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2"/></svg>{% else %}{{ loop.index }}{% endif %}</span>
+      <span class="grow"><span class="title">{{ t[0] }}</span>{% if s.done %}<span class="visually-hidden"> (done)</span>{% else %}<span class="line">{{ t[1]|safe }}</span>{% endif %}</span>
+      {% if not s.done and t[2] %}<a class="meta" href="{{ t[2] }}">{{ t[3] }}</a>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+</section>

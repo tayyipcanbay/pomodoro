@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% from "_m.html" import tabbar, quick, edit_link, add_link, paper_item, dot %}
+{% block title %}{{ d.project.title }} · Pomodoro{% endblock %}
+{% block content %}
+{% set p = d.project %}
+{% set done = d.milestones|selectattr('status', 'equalto', 'done')|list %}
+{% set open_ms = d.milestones|selectattr('status', 'in', ['planned', 'in_progress'])|list %}
+{% set here = request.full_path.rstrip('?') %}
+<div class="page-head">
+  <p class="crumb"><a href="{{ url_for('views.research') }}">Research</a></p>
+  <h1>{{ p.title }}</h1>
+  <p class="sub">{{ p.kind|label }}, {{ p.status|label|lower }}{% if p.supervisor %}, supervised by {{ p.supervisor }}{% endif %}{% if p.course %}, counts as <a href="{{ url_for('views.course', cid=p.course.id) }}">{{ p.course.name }}</a>{% endif %}</p>
+  <p class="summary">{% if d.milestones %}<b>{{ done|length }}</b> of {{ d.milestones|rejectattr('status', 'equalto', 'dropped')|list|length }} milestones done{% if open_ms %}; next is <b>{{ open_ms[0].title }}</b>{% if open_ms[0].target_on %} by {{ open_ms[0].target_on|dmy }}{% endif %}{% endif %}.{% endif %}
+    {% if p.target_on %}Due {{ p.target_on|dmy }}.{% endif %} {{ d.minutes|duration }} worked so far.</p>
+  <div class="head-tools">{{ edit_link('project', p.id, 'Edit project') }}
+    {% if p.status != 'done' %}{{ quick('project', p.id, {'status': 'done'}, 'Mark finished', 'qbtn') }}{% else %}{{ quick('project', p.id, {'status': 'active'}, 'Reopen', 'qbtn') }}{% endif %}
+    <a href="{{ url_for('plan.new', parent='p:' ~ p.id, next=here) }}">Plan a session</a></div>
+</div>
+<div class="grid2">
+  <div>
+    {{ tabbar(tabs, tab, "Project sections") }}
+    {% if tab == 'roadmap' %}
+      {% if d.milestones %}
+      {% set closed = d.milestones|selectattr('status', 'in', ['done', 'dropped'])|list %}
+      {% set fold = closed|length > 3 %}
+      {% macro milestone(m) %}
+        <li class="ms {{ m.status }}" id="m-{{ m.id }}">
+          <span class="ms-main"><span class="title">{{ m.title }}</span>
+            <span class="line">{% if m.done_on and m.status == 'done' %}Done {{ m.done_on|dmy }}{% elif m.status == 'in_progress' %}In progress{% if m.target_on %}, target {{ m.target_on|dmy }}{% endif %}{% elif m.status == 'dropped' %}Dropped{% elif m.target_on %}Target {{ m.target_on|dmy }}{% else %}Planned{% endif %}</span>
+            {% if m.description %}<span class="body clamp-3">{{ m.description }}</span>{% endif %}</span>
+          <span class="row-tools ms-tools">
+            {% if m.status == 'planned' %}{{ quick('milestone', m.id, {'status': 'in_progress'}, 'Start') }}{{ quick('milestone', m.id, {'status': 'done'}, 'Done', 'qbtn strong') }}
+            {% elif m.status == 'in_progress' %}{{ quick('milestone', m.id, {'status': 'done'}, 'Done', 'qbtn strong') }}
+            {% elif m.status == 'done' %}{{ quick('milestone', m.id, {'status': 'in_progress'}, 'Reopen') }}
+            {% else %}{{ quick('milestone', m.id, {'status': 'planned'}, 'Restore') }}{% endif %}
+            {{ quick('milestone', m.id, {'move': 'up'}, '↑', 'qicon', 'Move up') }}{{ quick('milestone', m.id, {'move': 'down'}, '↓', 'qicon', 'Move down') }}
+            {{ edit_link('milestone', m.id) }}
+          </span>
+        </li>
+      {% endmacro %}
+      {% if fold %}
+      <details class="more done-fold" data-key="ms-closed"><summary>Show {{ closed|length }} finished milestones</summary>
+        <ol class="roadmap">{% for m in closed %}{{ milestone(m) }}{% endfor %}</ol>
+      </details>
+      {% endif %}
+      <ol class="roadmap">
+        {% for m in d.milestones if not fold or m.status not in ('done', 'dropped') %}{{ milestone(m) }}{% endfor %}
+      </ol>
+      {% else %}<p class="hint">No milestones yet. Add the first one, or ask Claude: <span class="prompt">“Plan milestones for {{ p.title }}.”</span></p>{% endif %}
+      <p class="add-row">{{ add_link('milestone', 'Milestone', {'project_id': p.id}) }}</p>
+    {% elif tab == 'log' %}
+      {% set log_shown = 10 %}{% include "_log.html" with context %}
+      {% if counts.log > 10 %}<p class="more-link"><a href="{{ url_for('views.log', parent='p:' ~ p.id) }}">All {{ counts.log }} entries in the log</a></p>{% endif %}
+      <p class="add-row">{{ add_link('log_entry', 'Log entry', {'parent': 'p:' ~ p.id, 'type': 'project_work'}) }}</p>
+    {% elif tab == 'experiments' %}
+      <ul class="list">{% for e in d.experiments %}
+        <li class="exp is-{{ e.status }}"><span class="grow"><span class="title">{{ e.title }}</span>{% if e.result %}<span class="line clamp-2">{{ e.result }}</span>{% elif e.hypothesis %}<span class="line clamp-2">{{ e.hypothesis }}</span>{% endif %}
+          <span class="row-tools">
+            {% if e.status == 'planned' %}{{ quick('experiment', e.id, {'status': 'running'}, 'Start') }}
+            {% elif e.status == 'running' %}{{ quick('experiment', e.id, {'status': 'done'}, 'Done', 'qbtn strong') }}{{ quick('experiment', e.id, {'status': 'failed'}, 'Failed') }}{% endif %}
+            {{ edit_link('experiment', e.id) }}
+            {% if e.results_url and (e.results_url.startswith('https://') or e.results_url.startswith('http://')) %}<a href="{{ e.results_url }}" rel="noopener noreferrer" target="_blank">Results</a>{% endif %}
+          </span></span>
+          <span class="chip st-{{ e.status }}">{{ e.status|label|lower }}</span></li>
+      {% else %}<li class="empty">No experiments yet.</li>{% endfor %}</ul>
+      <p class="add-row">{{ add_link('experiment', 'Experiment', {'project_id': p.id}) }}</p>
+    {% elif tab == 'papers' %}
+      <ul class="list papers">{% for x in d.papers[:20] %}{{ paper_item(x, p.id) }}{% else %}<li class="empty">No papers linked yet.</li>{% endfor %}</ul>
+      {% if d.papers|length > 20 %}<p class="more-link"><a href="{{ url_for('views.papers', project=p.id) }}">All {{ d.papers|length }} papers in the library</a></p>{% endif %}
+      <p class="add-row">{{ add_link('paper', 'Paper', {'link_project_id': p.id}) }}</p>
+    {% else %}
+      <p class="tab-actions"><a class="btn btn-quiet" href="{{ url_for('notes.new', parent='p:' ~ p.id) }}">New note</a></p>
+      <ul class="list">{% for n in d.notes[:30] %}<li><a class="grow title" href="{{ url_for('views.note', nid=n.id) }}">{{ n.title }}</a></li>{% else %}<li class="empty">No notes yet.</li>{% endfor %}</ul>
+      {% if d.notes|length > 30 %}<p class="more-link"><a href="{{ url_for('notes.index', parent='p:' ~ p.id) }}">All {{ d.notes|length }} notes, with search</a></p>{% endif %}
+    {% endif %}
+  </div>
+  <aside class="stack-lg">
+    {% if p.question %}<section class="card"><h2>Question</h2><div class="prose small-prose">{{ p.question|md }}</div></section>{% endif %}
+    <section class="card"><h2>Deadlines {{ add_link('deadline', 'Add', {'parent': 'p:' ~ p.id}) }}</h2>{% set shown = 4 %}{% with deadlines = d.deadlines %}{% include "_deadlines.html" %}{% endwith %}</section>
+    {% if p.links %}<section class="card"><h2>Links</h2><ul class="list">{% for l in p.links %}{% if l.url and (l.url.startswith('https://') or l.url.startswith('http://')) %}<li><a href="{{ l.url }}" rel="noopener noreferrer" target="_blank">{{ l.label or l.url }}</a></li>{% endif %}{% endfor %}</ul></section>{% endif %}
+  </aside>
+</div>
+{% endblock %}

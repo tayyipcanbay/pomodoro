@@ -1,0 +1,13 @@
+.git
+.venv
+.env
+.env.*
+!.env.example
+env.yaml
+tests
+**/__pycache__
+.pytest_cache
+*.md
+scripts
+claude-plugin
+renderer

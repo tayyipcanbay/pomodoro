@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% from "_m.html" import meter, review_list, deadline_list, tabbar, dot, status_chip, quick, add_link, edit_link %}
+{% block title %}Study · Pomodoro{% endblock %}
+{% block content %}
+{% set t = cur.totals %}
+<div class="page-head">
+  <h1>Study</h1>
+  {% if cur.profile.institution or cur.profile.programme %}<p class="sub">{{ cur.profile.programme }}{% if cur.profile.institution and cur.profile.programme %}, {% endif %}{{ cur.profile.institution }}</p>{% endif %}
+  {% if cur.requirements or courses %}
+  <p class="summary"><b>{{ t.done|n }}</b>{% if cur.profile.total_credits %} of {{ cur.profile.total_credits|n }}{% endif %} credits done{% if t.in_progress %}, <b>{{ t.in_progress|n }}</b> more this term{% endif %}.
+    {% if cur.gpa.value is not none %}GPA <b>{{ "%.2f"|format(cur.gpa.value) }}</b> over {{ cur.gpa.credits|n }} graded credits{% if cur.profile.gpa_target %}, aiming for {{ cur.profile.gpa_target|n }}{% endif %}.{% endif %}</p>
+  {% endif %}
+</div>
+
+{% if gpa.remaining or gpa.current is not none %}
+<details class="card gpa-calc" id="gpacalc">
+  <summary>GPA calculator — what do I need to finish on target?</summary>
+  <div class="gpa-body" id="gpa-body"></div>
+  <script type="application/json" id="gpa-data">{{ gpa|tojson }}</script>
+</details>
+{% endif %}
+
+{% macro course_row(c) -%}
+<li><a href="{{ url_for('views.course', cid=c.id) }}">
+  <span class="rname">{{ dot(c.color) }}{{ c.name }}</span>
+  <span class="cell mid">{% if c.topics %}{{ meter(c.avg_mastery) }}{% endif %}</span>
+  <span class="cell end">{% if c.days_to_exam is not none and c.days_to_exam >= 0 %}<span class="when{{ ' urgent' if c.days_to_exam <= 14 }}">exam {{ c.days_to_exam|days }}</span>{% elif c.exam_date %}<span class="when">exam {{ c.exam_date|dmy }}</span>{% endif %}</span>
+  <span class="line">{{ c.credits|n }} credits{% if c.exam_type and c.exam_type != 'unknown' %}, {{ c.exam_type|label|lower }} exam{% endif %}{% if c.due_reviews %}, <span class="urgent-text">{{ c.due_reviews }} to review</span>{% endif %}</span>
+</a></li>
+{%- endmacro %}
+
+{% macro project_row(p) -%}
+<li><a href="{{ url_for('views.project', pid=p.id) }}">
+  <span class="rname">{{ dot(p.color, 'sq') }}{{ p.title }}</span>
+  <span class="cell mid">{% if p.milestones_total %}<span class="steps" role="img" aria-label="{{ p.milestones_done }} of {{ p.milestones_total }} milestones done">{% for i in range(p.milestones_total) %}<i class="{{ 'on' if i < p.milestones_done }}"></i>{% endfor %}</span>{% endif %}</span>
+  <span class="cell end">{% if p.target_on %}<span class="when">due {{ p.target_on|dmy }}</span>{% endif %}</span>
+  <span class="line">{{ p.kind|label }}{% if p.status != 'active' %}, {{ p.status|label|lower }}{% endif %}{% if p.next_milestone %}, next: {{ p.next_milestone.title }}{% endif %}</span>
+</a></li>
+{%- endmacro %}
+
+{% macro tree_course(c) -%}
+<li class="t-leaf is-{{ c.status }}">
+  <span class="t-row">{{ dot(c.color) }}<a href="{{ url_for('views.course', cid=c.id) }}">{{ c.name }}</a>
+    <span class="t-meta">{{ status_chip(c) }}{% if c.credits is not none %}<span class="t-cr">{{ c.credits|n }} cr</span>{% endif %}</span></span>
+  {% if projects_by_course.get(c.id) %}
+  <ul>{% for p in projects_by_course[c.id] %}<li class="t-leaf t-project"><span class="t-row">{{ dot(p.color, 'sq') }}<a href="{{ url_for('views.project', pid=p.id) }}">{{ p.title }}</a><span class="t-meta"><span class="chip">{{ p.status|label|lower }}</span></span></span></li>{% endfor %}</ul>
+  {% endif %}
+</li>
+{%- endmacro %}
+
+<div class="grid2">
+  <div>
+    <section class="card">
+      <div class="section-h views-h">
+        <h2>Courses</h2>
+        {{ tabbar(views, view, "How to show your courses", "seg") }}
+      </div>
+
+      {% if view == 'ongoing' %}
+        {% if courses or projects %}
+          {% if courses %}<ul class="rows">{% for c in courses %}{{ course_row(c) }}{% endfor %}</ul>{% endif %}
+          {% if projects %}
+          <h3 class="group-h">Projects</h3>
+          <ul class="rows">{% for p in projects %}{{ project_row(p) }}{% endfor %}</ul>
+          {% endif %}
+          {% if planned %}
+          <details class="more" data-key="planned"><summary>Planned next: {{ planned|length }} course{{ 's' if planned|length != 1 }}</summary>
+            <ul class="list">{% for c in planned %}<li><span class="grow">{{ dot(c.color) }}<a class="title" href="{{ url_for('views.course', cid=c.id) }}">{{ c.name }}</a></span><span class="meta">{{ c.credits|n }} cr</span></li>{% endfor %}</ul>
+          </details>
+          {% endif %}
+          <p class="meta tight">Courses stay here until you mark them passed, failed or dropped.</p>
+        {% else %}
+          <p class="empty">Nothing in progress. Add a course, or ask Claude: <span class="prompt">“Set up my semester.”</span></p>
+        {% endif %}
+
+      {% elif view == 'tree' %}
+        {% if cur.requirements or cur.unassigned %}
+        <ul class="tree">
+          <li class="t-root">
+            <span class="t-row"><b>{{ cur.profile.programme or 'Your degree' }}</b><span class="t-meta"><span class="t-cr">{{ t.done|n }}{% if cur.profile.total_credits %} / {{ cur.profile.total_credits|n }}{% endif %} cr</span></span></span>
+            <ul>
+            {% for r in cur.requirements %}
+              {% set req = r.required or 0 %}
+              {% set complete = req > 0 and r.done >= req %}
+              <li class="t-branch">
+                <details {% if not complete %}open{% endif %} data-key="req-{{ r.id }}">
+                  <summary class="t-row"><span class="t-name">{{ r.name }}</span>
+                    <span class="t-meta">{% if complete %}<span class="chip ok">complete</span>{% endif %}<span class="t-cr">{{ r.done|n }} / {{ req|n }} cr</span>
+                      {% if req > 0 %}<span class="bar thin" aria-hidden="true"><span class="done" data-w="{{ [100, r.done / req * 100]|min }}"></span><span class="now" data-w="{{ [100 - [100, r.done / req * 100]|min, r.in_progress / req * 100]|min }}"></span></span>{% endif %}</span>
+                  </summary>
+                  <ul>{% for c in r.courses %}{{ tree_course(c) }}{% else %}<li class="t-leaf t-empty">No courses yet</li>{% endfor %}</ul>
+                </details>
+              </li>
+            {% endfor %}
+            {% if cur.unassigned %}
+              <li class="t-branch"><details open data-key="req-none"><summary class="t-row"><span class="t-name muted">Not in a block</span></summary>
+                <ul>{% for c in cur.unassigned %}{{ tree_course(c) }}{% endfor %}</ul></details></li>
+            {% endif %}
+            </ul>
+          </li>
+        </ul>
+        {% else %}<p class="empty">No curriculum yet. Add a block below, or ask Claude: <span class="prompt">“Set up my curriculum from this.”</span></p>{% endif %}
+
+      {% elif view == 'blocks' %}
+        {% for r in cur.requirements %}
+          {% set req = r.required or 0 %}
+          <div class="req">
+            <span class="req-name">{{ r.name }}</span>
+            <span class="req-num">{{ r.done|n }} / {{ req|n }}</span>
+            <span class="req-tools">
+              {{ quick('requirement', r.id, {'move': 'up'}, '↑', 'qicon', 'Move up') }}{{ quick('requirement', r.id, {'move': 'down'}, '↓', 'qicon', 'Move down') }}
+              {{ edit_link('requirement', r.id) }}
+            </span>
+            {% if req > 0 %}
+            <div class="bar" role="img" aria-label="{{ r.done|n }} done, {{ r.in_progress|n }} this term, of {{ req|n }} credits">
+              <span class="done" data-w="{{ [100, r.done / req * 100]|min }}"></span>
+              <span class="now" data-w="{{ [100 - [100, r.done / req * 100]|min, r.in_progress / req * 100]|min }}"></span>
+            </div>
+            {% endif %}
+            {% if r.courses %}<p class="req-courses">{% for c in r.courses %}{{ dot(c.color) }}<a href="{{ url_for('views.course', cid=c.id) }}">{{ c.name }}</a>{% if c.status == 'passed' and c.grade is not none %} {{ c.grade|grade }}{% elif c.status != 'passed' %} ({{ c.status|label|lower }}){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+          </div>
+        {% else %}
+          <p class="empty">No curriculum yet. Add a block below, or ask Claude: <span class="prompt">“Set up my curriculum from this.”</span></p>
+        {% endfor %}
+        {% if cur.requirements %}<div class="legend"><span><i class="k-done"></i>Done</span><span><i class="k-now"></i>This term</span><span><i class="k-left"></i>Still open</span></div>{% endif %}
+        {% if cur.unassigned %}<p class="meta tight">Not in a block: {% for c in cur.unassigned %}<a href="{{ url_for('views.course', cid=c.id) }}">{{ c.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+
+      {% else %}
+        {% for tm in terms %}
+        <div class="term{{ ' is-now' if tm.current }}">
+          <div class="term-head">
+            <h3>{{ tm.name }}{% if tm.current %} <span class="chip now">now</span>{% endif %}</h3>
+            <span class="meta">{% if tm.starts_on %}{{ tm.starts_on|dmy }} – {{ tm.ends_on|dmy }}{% endif %}</span>
+            {% if tm.id %}{{ edit_link('term', tm.id) }}{% endif %}
+          </div>
+          <p class="meta term-sum">{{ tm.passed|n }} credits passed{% if tm.in_progress %}, {{ tm.in_progress|n }} in progress{% endif %}{% if tm.gpa is not none %}, GPA {{ "%.2f"|format(tm.gpa) }}{% endif %}</p>
+          <ul class="list">{% for c in tm.courses %}<li><span class="grow">{{ dot(c.color) }}<a class="title" href="{{ url_for('views.course', cid=c.id) }}">{{ c.name }}</a></span>{{ status_chip(c) }}<span class="meta cr">{{ c.credits|n }} cr</span></li>{% else %}<li class="empty">No courses in this term.</li>{% endfor %}</ul>
+        </div>
+        {% else %}
+        <p class="empty">No terms yet. Add one below, or ask Claude to set up your semester.</p>
+        {% endfor %}
+      {% endif %}
+
+      <p class="add-row">
+        {{ add_link('course', 'Course') }}
+        {% if view in ('tree', 'blocks') %}{{ add_link('requirement', 'Curriculum block') }}{% endif %}
+        {% if view == 'terms' %}{{ add_link('term', 'Term') }}{% endif %}
+        {% if view == 'ongoing' %}{{ add_link('project', 'Project') }}{% endif %}
+      </p>
+    </section>
+  </div>
+
+  <aside class="stack-lg">
+    <section class="card">
+      <h2>Due for review{% if reviews %} <span class="meta">{{ reviews|length }}{{ '+' if reviews|length >= 40 }}</span>{% endif %}</h2>
+      {{ review_list(reviews, 6) }}
+    </section>
+    <section class="card"><h2>Deadlines {{ add_link('deadline', 'Add') }}</h2>{{ deadline_list(deadlines, 5) }}</section>
+  </aside>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='gpa.js') }}" defer></script>{% endblock %}

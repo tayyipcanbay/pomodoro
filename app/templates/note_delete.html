@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Delete note · Pomodoro{% endblock %}
+{% block content %}
+<section class="narrow">
+  <h1>Delete “{{ note.title }}”?</h1>
+  <p class="lead">The note is removed for good. This can't be undone.</p>
+  <form method="post" class="actions">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-danger" type="submit">Delete note</button>
+    <a class="btn btn-quiet" href="{{ url_for('notes.edit', nid=note.id) }}">Keep it</a>
+  </form>
+</section>
+{% endblock %}

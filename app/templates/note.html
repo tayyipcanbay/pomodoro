@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{{ n.title }} · Pomodoro{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p class="crumb">{% if n.parent %}<a href="{{ url_for('views.course', cid=n.parent.id) if n.parent.type == 'course' else url_for('views.project', pid=n.parent.id) }}">{{ n.parent.name }}</a>{% else %}Notes{% endif %}</p>
+  <h1>{{ n.title|numbered(n.number) }}</h1>
+  <p class="sub">{{ kinds[n.kind] }}{% if n.date %}, {{ n.date|dmy }}{% endif %}{% if n.status == 'draft' %}, draft{% endif %}{% if n.source_url and (n.source_url.startswith('https://') or n.source_url.startswith('http://')) %}. <a href="{{ n.source_url }}" rel="noopener noreferrer" target="_blank">Source</a>{% endif %}</p>
+  <p class="note-actions"><a href="{{ url_for('notes.edit', nid=n.id) }}">Edit</a> <button class="link pdf-btn" id="pdfbtn" type="button">Save as PDF</button></p>
+</div>
+<article class="prose" id="noteprose" data-note-id="{{ n.id }}" data-note-title="{{ n.title }}">{{ n.body|md }}</article>
+<button class="quote-btn" id="quotebtn" type="button" hidden>Quote in Claude</button>
+<span class="quote-toast" id="quotetoast" role="status" hidden>Copied — paste it into Claude</span>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='note-quote.js') }}" defer></script>
+<script src="{{ url_for('static', filename='note-print.js') }}" defer></script>{% endblock %}

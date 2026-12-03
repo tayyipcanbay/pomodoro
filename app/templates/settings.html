@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Settings · Pomodoro{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Settings</h1><p class="sub">Signed in as {{ g.user.email }}</p></div>
+<div class="grid2">
+<section class="card">
+  <h2>About your studies</h2>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% elif saved %}<p class="saved" role="status">Saved.</p>{% endif %}
+  <form method="post" class="form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="two">
+      <label>University / institute<input class="input" name="institution" maxlength="200" value="{{ p.institution }}"></label>
+      <label>Programme<input class="input" name="programme" maxlength="200" value="{{ p.programme }}" placeholder="e.g. MSc Computer Science"></label>
+    </div>
+    <div class="two">
+      <label>Credits needed in total<input class="input" name="total_credits" inputmode="decimal" value="{{ p.total_credits|n if p.total_credits is not none else '' }}" placeholder="e.g. 120"></label>
+      <label>Grade scale<select class="input" name="grade_scale">{% for k, v in scales.items() %}<option value="{{ k }}" {% if p.grade_scale == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+    </div>
+    <div class="two">
+      <label>Passing grade<input class="input" name="passing_grade" inputmode="decimal" value="{{ p.passing_grade|n if p.passing_grade is not none else '' }}" placeholder="e.g. 4.0"></label>
+      <label>GPA target<input class="input" name="gpa_target" inputmode="decimal" value="{{ p.gpa_target|n if p.gpa_target is not none else '' }}" placeholder="e.g. 2.5"></label>
+    </div>
+    <label>Timezone<select class="input" name="timezone">{% for t in timezones %}<option {% if g.user.timezone == t %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+    <label>What Claude should know <span class="help">Exam rules, goals, how you like to study. Markdown is fine.</span>
+      <textarea class="input" name="context" maxlength="20000" placeholder="e.g. Max 3 exam attempts. GPA is truncated to one decimal. I study best in the morning.">{{ p.context }}</textarea></label>
+    <div><button class="btn" type="submit">Save settings</button></div>
+  </form>
+</section>
+<aside class="card" id="claude">
+  <h2>Claude connector</h2>
+  {% if revoked %}<p class="saved" role="status">Disconnected.</p>{% endif %}
+  <p>Easiest: install the <a href="{{ plugin_repo_url }}" rel="noopener noreferrer" target="_blank">Pomodoro plugin</a> — it brings the connector and the study skills together. The <a href="{{ url_for('views.guide') }}#connect">guide</a> walks through it.</p>
+  <p>Or add just the connector by hand: in Claude, <strong>Settings → Connectors → Add custom connector</strong>, and paste:</p>
+  <code class="copy">{{ mcp_url }}</code>
+  <h3>Connected apps</h3>
+  <ul class="list">{% for c in connections %}
+    <li><span class="grow"><span class="title">{{ c.name }}</span><span class="line">Connected {{ c.created_at|dmy }}{% if c.last_used_at %}, last used {{ c.last_used_at|dmy }}{% endif %}</span></span>
+      <form method="post" action="{{ url_for('oauth.revoke', cid=c.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-quiet" type="submit">Disconnect</button></form></li>
+  {% else %}<li class="empty">Nothing connected yet.</li>{% endfor %}</ul>
+  <h3 class="storage-h">Storage</h3>
+  <p class="tight">{{ usage.text_used_label }} of {{ usage.text_limit_mb }} MB of notes used, {{ usage.plan_label }} plan.</p>
+  <div class="bar storage" role="img" aria-label="{{ usage.text_used_pct }}% used"><span class="done" data-w="{{ usage.text_used_pct }}"></span></div>
+  <h3 class="storage-h">Your data</h3>
+  <p class="tight"><a href="{{ url_for('account.export') }}">Download all my data</a> (one JSON file)</p>
+  <p class="tight"><a class="delete-link" href="{{ url_for('account.delete_account') }}">Delete my account</a></p>
+</aside>
+</div>
+{% endblock %}

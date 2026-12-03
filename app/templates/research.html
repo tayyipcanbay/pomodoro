@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "_m.html" import tabbar, add_link, paper_item, dot %}
+{% block title %}Research · Pomodoro{% endblock %}
+{% block content %}
+{% set active = projects|selectattr('status', 'equalto', 'active')|list %}
+<div class="page-head">
+  <h1>Research</h1>
+  {% if projects %}<p class="summary">{{ active|length }} active project{{ '' if active|length == 1 else 's' }}{% if active and active[0].next_milestone %}. Next up: <b>{{ active[0].next_milestone.title }}</b>{% if active[0].next_milestone.target_on %} by {{ active[0].next_milestone.target_on|dmy }}{% endif %}{% endif %}.</p>{% endif %}
+</div>
+<div class="grid2">
+  <section class="card">
+    <h2>Projects</h2>
+    {% if projects %}
+    <ul class="rows">
+    {% for p in projects %}
+      <li><a href="{{ url_for('views.project', pid=p.id) }}">
+        <span class="rname">{{ dot(p.color, 'sq') }}{{ p.title }}</span>
+        <span class="cell mid">{% if p.milestones_total %}<span class="bar" role="img" aria-label="{{ p.milestones_done }} of {{ p.milestones_total }} milestones"><span class="done" data-w="{{ p.milestones_done / p.milestones_total * 100 }}"></span></span>{% endif %}</span>
+        <span class="cell end"><span class="when">{% if p.milestones_total %}{{ p.milestones_done }} of {{ p.milestones_total }}{% endif %}</span></span>
+        <span class="line">{{ p.kind|label }}, {{ p.status|label|lower }}{% if p.target_on %}, until {{ p.target_on|dmy }}{% endif %}{% if p.next_milestone %}<br>Next: {{ p.next_milestone.title }}{% endif %}</span>
+      </a></li>
+    {% endfor %}
+    </ul>
+    {% else %}
+      <p class="hint">No projects yet. Add one, or ask Claude: <span class="prompt">“Set up my research project on …, with milestones until the deadline.”</span></p>
+    {% endif %}
+    <p class="add-row">{{ add_link('project', 'Project') }}</p>
+  </section>
+  <aside class="stack-lg">
+    <section class="card" id="papers">
+      <h2>Papers <a class="meta" href="{{ url_for('views.papers') }}">Paper library</a></h2>
+      {{ tabbar(shelves, shelf, "Reading shelves") }}
+      <ul class="list papers compact">{% for x in papers %}{{ paper_item(x, summary=false) }}{% else %}<li class="empty">{{ 'Nothing in progress.' if shelf == 'reading' else 'Reading list is empty.' }}</li>{% endfor %}</ul>
+      {% if shelf_total > papers|length %}<p class="more-link"><a href="{{ url_for('views.papers', status=shelf) }}">All {{ shelf_total }} {{ 'papers you are reading' if shelf == 'reading' else 'papers to read' }}</a></p>{% endif %}
+      <p class="add-row">{{ add_link('paper', 'Paper') }}</p>
+    </section>
+  </aside>
+</div>
+{% endblock %}

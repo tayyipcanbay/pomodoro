@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit note' if note else 'New note' }} · Pomodoro{% endblock %}
+{% block live %}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p class="crumb"><a href="{{ url_for('views.note', nid=note.id) if note else url_for('notes.index') }}">{{ 'Back to the note' if note else 'Notes' }}</a></p>
+  <h1>{{ 'Edit note' if note else 'New note' }}</h1>
+</div>
+{% if conflict %}
+<div class="conflict" role="alert">
+  <p><strong>This note changed after you opened it</strong>, probably because Claude edited it. Your text is still below, nothing is lost.</p>
+  <p>Open the <a href="{{ url_for('views.note', nid=note.id) }}" target="_blank" rel="noopener">saved version in a new tab</a>, copy over what you need, then save again. Or replace it with your text.</p>
+</div>
+{% endif %}
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<form method="post" class="editor" id="editor" action="{{ url_for('notes.edit', nid=note.id) if note else url_for('notes.new') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% if note %}<input type="hidden" name="version" value="{{ note.version }}">{% endif %}
+  <label class="title-field">Title<input class="input" name="title" maxlength="300" required value="{{ d.title }}" placeholder="e.g. Runge–Kutta methods"></label>
+  <div class="meta-fields">
+    <label>Course or project<select class="input" name="parent">
+      <option value="">None</option>
+      {% if courses %}<optgroup label="Courses">{% for v, n in courses %}<option value="{{ v }}" {% if v == d.parent %}selected{% endif %}>{{ n }}</option>{% endfor %}</optgroup>{% endif %}
+      {% if projects %}<optgroup label="Projects">{% for v, n in projects %}<option value="{{ v }}" {% if v == d.parent %}selected{% endif %}>{{ n }}</option>{% endfor %}</optgroup>{% endif %}
+    </select></label>
+    <label>Type<select class="input" name="kind">{% for k, l in kinds.items() %}<option value="{{ k }}" {% if k == d.kind %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+    <label>Number<input class="input" name="number" type="number" min="0" max="10000" value="{{ d.number }}" placeholder="Lecture or sheet"></label>
+    <label>Date<input class="input" name="note_date" type="date" value="{{ d.note_date }}"></label>
+    <label>Status<select class="input" name="status"><option value="draft" {% if d.status == 'draft' %}selected{% endif %}>Draft</option><option value="reviewed" {% if d.status == 'reviewed' %}selected{% endif %}>Reviewed</option></select></label>
+    <label class="wide">Source link<input class="input" name="source_url" type="url" maxlength="2000" value="{{ d.source_url }}" placeholder="https://… (slides, PDF in Drive)"></label>
+  </div>
+
+  <div class="editor-tabs" role="tablist" aria-label="Editor">
+    <button type="button" role="tab" id="tab-write" aria-selected="true" aria-controls="write">Write</button>
+    <button type="button" role="tab" id="tab-preview" aria-selected="false" aria-controls="preview">Preview</button>
+  </div>
+  <div id="write" role="tabpanel" aria-labelledby="tab-write">
+    <textarea class="input body-field" name="body" id="body" maxlength="200000" spellcheck="true" aria-label="Note text">{{ d.body }}</textarea>
+  </div>
+  <div id="preview" role="tabpanel" aria-labelledby="tab-preview" class="prose preview" hidden></div>
+  <details class="syntax">
+    <summary>How to write maths, code, solutions and figures</summary>
+    <ul>
+      <li><code>$x^2 + y^2$</code> maths in a sentence, <code>$$\int_0^1 f(x)\,dx$$</code> maths on its own line</li>
+      <li><code>```python</code> … <code>```</code> code with colours (python, c, cpp, java, rust, sql, bash, …)</li>
+      <li><code>::: solution Exercise 1a</code> … <code>:::</code> a solution that stays folded until you open it. Also <code>::: hint</code></li>
+      <li><code>::: definition</code>, <code>::: theorem</code>, <code>::: example</code>, <code>::: note</code>, <code>::: warning</code> boxes</li>
+      <li><code>## Heading</code>, <code>**bold**</code>, <code>- list</code>, <code>- [ ] task</code>, tables with <code>|</code></li>
+      <li><code>```tikz A caption</code> … <code>```</code> a figure in TikZ or pgfplots (graphs, diagrams), drawn when you save or preview. Example:
+        <pre><code>```tikz The parabola $y = x^2$
+\begin{tikzpicture}
+\begin{axis}[axis lines=middle, domain=-2:2]
+\addplot {x^2};
+\end{axis}
+\end{tikzpicture}
+```</code></pre></li>
+    </ul>
+  </details>
+
+  <div class="actions">
+    {% if conflict %}
+      <button class="btn" type="submit" name="force" value="1">Replace with my text</button>
+    {% else %}
+      <button class="btn" type="submit">Save note</button>
+    {% endif %}
+    <a class="btn btn-quiet" href="{{ url_for('views.note', nid=note.id) if note else url_for('notes.index') }}">Cancel</a>
+    {% if note %}<a class="delete-link" href="{{ url_for('notes.delete', nid=note.id) }}">Delete note</a>{% endif %}
+    <span class="meta kbd-hint">⌘S or Ctrl+S saves</span>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='notes-editor.js') }}" defer></script>{% endblock %}

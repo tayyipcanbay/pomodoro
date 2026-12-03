@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card">
+  <h1>Hi {{ (user.name or user.email).split(' ')[0] }}</h1>
+  <p class="lead">You're signed in as {{ user.email }}.</p>
+  <p>Your study sessions will show up here. The timer and the Claude connector come next.</p>
+</section>
+{% endblock %}

@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% block title %}Guide · Pomodoro{% endblock %}
+{% macro ask(id, text) -%}
+<div class="ask"><p class="prompt" id="p-{{ id }}">{{ text }}</p><button class="link" type="button" data-copy="#p-{{ id }}">Copy</button></div>
+{%- endmacro %}
+{% block content %}
+<div class="page-head">
+  <h1>How Pomodoro works</h1>
+  <p class="summary">You plan and review with Claude. You focus here. Everything you and Claude write lands in one place, so the next chat already knows where you are.</p>
+</div>
+
+<div class="guide">
+  <nav class="guide-toc" aria-label="On this page">
+    <ol>
+      <li><a href="#connect">Connect Claude</a></li>
+      <li><a href="#skills">What Claude can do</a></li>
+      <li><a href="#setup">Set up your studies</a></li>
+      <li><a href="#plan">Plan sessions</a></li>
+      <li><a href="#focus">Focus with the timer</a></li>
+      <li><a href="#review">Review with Claude</a></li>
+      <li><a href="#notes">Notes</a></li>
+      <li><a href="#chains">Chains</a></li>
+      <li><a href="#research">Research projects</a></li>
+      <li><a href="#data">Your data</a></li>
+    </ol>
+  </nav>
+
+  <div class="guide-body">
+    <section id="connect">
+      <h2>1. Connect Claude</h2>
+      <p>Do this once. It works in every chat and project afterwards, in the Claude app and on claude.ai.</p>
+
+      <h3>The easy way: install the plugin <span class="pill">recommended</span></h3>
+      <p>The Pomodoro plugin bundles the connector <em>and</em> the study skills, so Claude knows how to plan, tutor and review the moment you install it.</p>
+      <ol class="steps">
+        <li>In Claude, open <strong>Customize</strong>, then <strong>Plugins</strong>, and choose <strong>Add marketplace</strong>. Enter <code class="copy" id="mk">{{ plugin_marketplace }}</code><button class="link" type="button" data-copy="#mk">Copy</button> and add it.</li>
+        <li>Find <strong>Pomodoro</strong> in the list and choose <strong>Install</strong>.</li>
+        <li>Open the plugin's <strong>Connectors</strong> tab, choose <strong>Connect</strong>, and sign in with the Google account you use here.</li>
+      </ol>
+      <p class="meta">In Claude Code: <code class="copy" id="cc">/plugin marketplace add {{ plugin_marketplace }}</code><button class="link" type="button" data-copy="#cc">Copy</button> then <code>/plugin install pomodoro@{{ plugin_marketplace_name }}</code>. &nbsp;<a href="{{ plugin_repo_url }}" rel="noopener noreferrer" target="_blank">The plugin on GitHub →</a></p>
+
+      <h3>Or add the connector by hand</h3>
+      <p>Just the connector, without the skills. Everything on the site still works; Claude just won't have the ready-made study know-how.</p>
+      <ol class="steps">
+        <li>In Claude, open <strong>Settings</strong>, then <strong>Connectors</strong>, and choose <strong>Add custom connector</strong>.</li>
+        <li>Name it Pomodoro and paste this address: <code class="copy" id="mcp">{{ mcp_url }}</code><button class="link" type="button" data-copy="#mcp">Copy address</button></li>
+        <li>Click <strong>Connect</strong>. A page from Pomodoro opens: check it says Claude, then <strong>Allow</strong>.</li>
+        <li>Back in Claude, start a new chat and ask:</li>
+      </ol>
+      {{ ask("hello", "Use Pomodoro: show my overview.") }}
+      <p class="meta">You can disconnect any time in Settings. Claude only sees your own data.</p>
+    </section>
+
+    <section id="skills">
+      <h2>What Claude can do</h2>
+      <p>With the plugin installed, these switch on by themselves when they fit. You never name a skill, just ask in plain words. A few openers:</p>
+      <div class="skills">
+        <div class="skill">
+          <h3>Set up your studies</h3>
+          <p>Turns your transcript, module handbook or timetable into courses, topics and deadlines, and moves notes in from Notion or PDFs.</p>
+          {{ ask("sk-setup", "Set up my semester in Pomodoro: I study … and take … this term.") }}
+        </div>
+        <div class="skill">
+          <h3>Study and get unstuck</h3>
+          <p>Picks what to study next, writes lecture notes, tutors exercises hint by hint, runs mock exams and tracks what you know.</p>
+          {{ ask("sk-coach", "What should I study now?") }}
+        </div>
+        <div class="skill">
+          <h3>Run focus sessions</h3>
+          <p>Plans your day onto the timer with concrete goals, then checks in afterwards and logs what you did.</p>
+          {{ ask("sk-focus", "Plan my study day in Pomodoro: about 3 hours, exam topics first.") }}
+        </div>
+        <div class="skill">
+          <h3>Weekly review</h3>
+          <p>Looks at your week, how much you studied, what you know, what's due, then plans the next one honestly.</p>
+          {{ ask("sk-review", "How's my semester going? Do my weekly review and plan next week.") }}
+        </div>
+        <div class="skill">
+          <h3>Research &amp; thesis</h3>
+          <p>Runs a project: milestones, a paper library, experiments, and briefs for supervisor meetings.</p>
+          {{ ask("sk-research", "Set up my research project in Pomodoro with milestones to the deadline.") }}
+        </div>
+      </div>
+    </section>
+
+    <section id="setup">
+      <h2>2. Set up your studies</h2>
+      <p>Tell Claude what you're working on, in your own words. It creates the courses, topics and deadlines. Attach your exam regulations or module handbook if you have them: then it can build your whole curriculum with credits.</p>
+      {{ ask("semester", "Set up my semester in Pomodoro. I study … at … . This term I take: … Exams are on … .") }}
+      {{ ask("curriculum", "Here are my exam regulations. Build my curriculum in Pomodoro: the blocks, required credits and the courses I've passed with grades.") }}
+      {{ ask("context", "Remember in my Pomodoro profile how I like to study: …") }}
+      <p>Your profile (grade scale, credits, what Claude should know) is also under <a href="{{ url_for('views.settings') }}">Settings</a>.</p>
+      <p>You can also do all of it yourself. Everything Claude can change, you can change on the website: look for <strong>Edit</strong> and the small <strong>+</strong> links (a course, a topic, a curriculum block, a term, a deadline, a milestone, a paper, an experiment, a log entry). Claude sees your changes the next time it looks. One-click changes (a milestone done, a paper read, a deadline ticked) show an <strong>Undo</strong> for a few seconds. Press <kbd>/</kbd> on any page to search everything.</p>
+      <p>Under <a href="{{ url_for('views.study') }}">Study</a> you choose how to see your courses: <strong>Ongoing</strong> (what you're doing now, until you mark it done), <strong>Tree</strong> (your degree, its blocks and their courses), <strong>Blocks</strong> (credits per block) or <strong>Terms</strong>.</p>
+    </section>
+
+    <section id="plan">
+      <h2>3. Plan sessions</h2>
+      <p>A session is one block of focus with 2–4 goals you can tick off, for example "Sheet 3, exercises 1–2". Ask Claude, or plan them yourself under <a href="{{ url_for('plan.index') }}">Plan</a>: add, move to another day, edit goals or skip.</p>
+      {{ ask("plan", "Plan my study day in Pomodoro: about 3 hours, exam topics first.") }}
+      {{ ask("week", "Look at my deadlines and plan focus sessions for this week.") }}
+    </section>
+
+    <section id="focus">
+      <h2>4. Focus with the timer</h2>
+      <ol class="steps">
+        <li>On <a href="{{ url_for('views.home') }}">Today</a>, pick a session on the right and press <strong>Start</strong> (or the space bar). No plan? Press <strong>Start focusing</strong> or <strong>Quick start</strong>, or <strong>Start focus</strong> in the header on any page: the timer runs right away, and you can rename the session (click its title) and add goals while it runs.</li>
+        <li>Tick goals as you reach them. Mark one <strong>stuck</strong> if you got stuck: Claude will pick it up.</li>
+        <li>Write a line in <strong>Notes for Claude</strong>: what went well, what didn't.</li>
+        <li>Press <strong>Finish session</strong>. It's added to your log with the real minutes you focused.</li>
+      </ol>
+      <p>You can keep using other pages: the header shows the running timer. Under <strong>Sound</strong> you choose the sounds: a bell when you start, pause, tick a goal and finish, a chime when a round or break ends, soft ticking or background noise while you focus. Breaks stay quiet.</p>
+      <p>Pages keep themselves up to date. If Claude plans a session or changes something while a page is open, it shows up within a few seconds, without reloading.</p>
+    </section>
+
+    <section id="review">
+      <h2>5. Review with Claude</h2>
+      <p>After a session or at the end of the day, let Claude go through what you did. It asks a few questions, updates how well you know each topic, and schedules reviews (after 2, 5 and 12 days).</p>
+      {{ ask("review", "Check my finished sessions in Pomodoro and update my topics.") }}
+      {{ ask("next", "What should I study now?") }}
+      {{ ask("weekly", "Do my weekly review: what went well, what slipped, and plan next week.") }}
+    </section>
+
+    <section id="notes">
+      <h2>6. Notes</h2>
+      <p>Lecture notes, exercise sheets and research notes live under <a href="{{ url_for('notes.index') }}">Notes</a>. Maths in LaTeX and code show properly, solutions can stay folded until you want them, and graphs and diagrams (TikZ, pgfplots) are drawn as pictures. Write here or let Claude write them.</p>
+      {{ ask("lecture", "Make notes for lecture 3 of Numerical ODEs from these slides and save them in Pomodoro.") }}
+      {{ ask("notion", "Move my Notion notes for this course into Pomodoro. Keep the maths exact and fold the solutions.") }}
+      {{ ask("figure", "Add a graph to my Taylor series note that shows sin x and its third Taylor polynomial.") }}
+      <details class="syntax"><summary>How to write maths, code, solutions and figures yourself</summary>
+        <ul>
+          <li><code>$x^2$</code> maths in a sentence, <code>$$\int_0^1 f(x)\,dx$$</code> on its own line</li>
+          <li><code>```python</code> … <code>```</code> code with colours</li>
+          <li><code>::: solution Exercise 1a</code> … <code>:::</code> a folded solution, also <code>::: hint</code></li>
+          <li><code>::: definition</code>, <code>::: theorem</code>, <code>::: example</code>, <code>::: note</code>, <code>::: warning</code> boxes</li>
+          <li><code>```tikz A caption</code> … <code>```</code> a figure: a TikZ picture or a pgfplots graph, drawn when you save. New figures take a few seconds; up to 60 new figures a day.</li>
+        </ul>
+      </details>
+    </section>
+
+    <section id="chains">
+      <h2>7. Chains</h2>
+      <p>A chain is a small promise, like "study on 4 days a week" or "focus 90 minutes a day". Each day or week you keep it adds a link. Start one on the <a href="{{ url_for('views.log') }}#chains">Log</a> page. Pick something you can keep on a bad week: a chain you keep beats an ambitious one you break.</p>
+    </section>
+
+    <section id="research">
+      <h2>8. Research projects</h2>
+      <p>For a thesis or research project: a roadmap of milestones, experiments, a paper library and a log of meetings and decisions, under <a href="{{ url_for('views.research') }}">Research</a>.</p>
+      {{ ask("project", "Set up my research project in Pomodoro: the question is …, it's due on … . Plan milestones.") }}
+      {{ ask("paper", "Add this paper to my Pomodoro library and link it to my project.") }}
+    </section>
+
+    <section id="data">
+      <h2>9. Your data</h2>
+      <p>Only you and the Claude connections you allow can see your data. In <a href="{{ url_for('views.settings') }}">Settings</a> you can see how much space you use, download everything as a file, disconnect Claude, or delete your account.</p>
+    </section>
+  </div>
+</div>
+{% endblock %}

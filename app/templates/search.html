@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{{ ('Search: ' ~ q) if q else 'Search' }} · Pomodoro{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Search</h1>
+</div>
+<form class="row filters search-form" method="get" role="search" action="{{ url_for('views.search') }}">
+  <label class="grow">Find a course, topic, note, paper, milestone …<input class="input" name="q" value="{{ q }}" maxlength="200" autofocus placeholder="e.g. Runge" aria-describedby="search-tip"></label>
+  <button class="btn" type="submit">Search</button>
+</form>
+<p class="meta" id="search-tip">Press <kbd>/</kbd> on any page to search.</p>
+{% if error %}<p class="error" role="alert">{{ error }}</p>
+{% elif q and not groups %}<p class="empty">Nothing is called “{{ q }}”. <a href="{{ url_for('notes.index', q=q) }}">Search inside your notes instead</a>.</p>
+{% elif groups %}
+<div class="search-results">
+  {% for label, items in groups %}
+  <section class="card">
+    <h2>{{ label }} <span class="meta">{{ items|length }}</span></h2>
+    <ul class="list compact">{% for x in items %}<li><a class="grow title" href="{{ x.url }}">{{ x.name }}</a>{% if x.in %}<span class="meta">{{ x.in }}</span>{% endif %}</li>{% endfor %}</ul>
+  </section>
+  {% endfor %}
+</div>
+<p class="more-link"><a href="{{ url_for('notes.index', q=q) }}">Search inside your notes for “{{ q }}”</a></p>
+{% endif %}
+{% endblock %}

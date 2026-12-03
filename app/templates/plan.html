@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Plan · Pomodoro{% endblock %}
+{% from "_m.html" import dot %}
+{% macro row(x) %}
+{% set movable = x.status in ('planned', 'active') %}
+<li data-sid="{{ x.id }}"{% if movable %} draggable="true"{% endif %}>
+  <a class="plan-row{{ ' is-done' if x.status in ('done', 'skipped') }}{{ ' movable' if movable }}" href="{{ url_for('plan.edit', sid=x.id) }}" draggable="false">
+    <span class="grow"><span class="title">{% if x.color %}{{ dot(x.color) }}{% endif %}{{ x.title }}</span>
+      <span class="line">{% if x.context %}{{ x.context }}, {% endif %}{% if x.rounds > 1 %}{{ x.rounds }} × {% endif %}{{ x.focus_min }} min{% if x.goals %}, {{ x.goals|selectattr('done')|list|length }} of {{ x.goals|length }} goals{% endif %}{% if x.source == 'claude' %}, planned with Claude{% endif %}</span></span>
+    {% if x.status == 'done' %}<span class="chip ok">done</span>{% elif x.status == 'skipped' %}<span class="chip off">skipped</span>{% elif x.status == 'active' %}<span class="chip now">in progress</span>{% else %}<span class="edit-hint">Edit</span>{% endif %}
+  </a>
+</li>
+{% endmacro %}
+{% block content %}
+<div class="page-head head-row">
+  <div>
+    <h1>Plan</h1>
+    <p class="summary">{% if ahead %}<b>{{ ahead }}</b> session{{ '' if ahead == 1 else 's' }} planned in the next two weeks, about {{ (ahead_hours * 60)|duration }} of focus.{% else %}Nothing planned for the next two weeks yet.{% endif %}</p>
+  </div>
+  <a class="btn" href="{{ url_for('plan.new') }}">Add a session</a>
+</div>
+<p class="meta dnd-hint">Tip: drag a session onto another day to move it.</p>
+
+{% if overdue %}
+<section class="card day">
+  <h2>Earlier, not done <span class="meta">Move them to a new day or skip them</span></h2>
+  <ul class="plan-list">{% for x in overdue %}{{ row(x) }}{% endfor %}</ul>
+</section>
+{% endif %}
+
+<div class="days">
+{% for d in days %}
+  <section class="card day{{ ' weekend' if d.weekend }}" id="d-{{ d.date }}" data-date="{{ d.date }}">
+    <h2><span>{{ d.label }}{% if d.label in ('Today', 'Tomorrow') %} <span class="meta">{{ d.date|dmy }}</span>{% endif %}</span>
+      <a class="meta" href="{{ url_for('plan.new', date=d.date, next=url_for('plan.index') ~ '#d-' ~ d.date) }}">Add</a></h2>
+    {% if d.sessions %}<ul class="plan-list">{% for x in d.sessions %}{{ row(x) }}{% endfor %}</ul>
+    {% else %}<p class="empty">Free.</p>{% endif %}
+  </section>
+{% endfor %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='plan-dnd.js') }}" defer></script>{% endblock %}

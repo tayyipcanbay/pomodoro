@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% set noun = spec.noun %}
+{% set heading = ('Edit ' ~ noun) if row else ('New ' ~ noun) %}
+{% block title %}{{ heading|capitalize }} · Pomodoro{% endblock %}
+{% block live %}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p class="crumb"><a href="{{ back }}">Back</a></p>
+  <h1>{{ title_value if row and title_value else heading|capitalize }}</h1>
+  {% if row %}<p class="sub">Editing this {{ noun }}. Claude sees your changes the next time it looks.</p>
+  {% elif spec.intro %}<p class="sub">{{ spec.intro }}</p>{% endif %}
+</div>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% if not row and not error and request.args.get('added') %}<p class="saved" role="status">Added “{{ request.args.get('added') }}”. Add the next one, or go back when you're done.</p>{% endif %}
+<form method="post" class="form record-form" data-dirty-guard action="{{ url_for('edit.change', kind=kind, rid=row.id) if row else url_for('edit.new', kind=kind) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="next" value="{{ back }}">
+  {% if extra.link_project_id %}<input type="hidden" name="link_project_id" value="{{ extra.link_project_id }}">{% endif %}
+  <div class="fields">
+  {% for f in spec.fields %}
+    {% set val = v.get(f.name, '') %}
+    {% set id = 'f-' ~ f.name %}
+    {% if f.kind == 'bool' %}
+      <label class="check s{{ f.span }}"><input type="checkbox" name="{{ f.name }}" value="1" {% if val %}checked{% endif %}> {{ f.label }}</label>
+    {% elif f.kind == 'color' %}
+      <fieldset class="swatches s6">
+        <legend>{{ f.label }}</legend>
+        <label class="swatch" title="Automatic"><input type="radio" name="{{ f.name }}" value="" {% if not val %}checked{% endif %}><span class="sw auto"{% if auto_color %} data-c="{{ auto_color }}"{% endif %}></span><span class="sw-name">Automatic</span></label>
+        {% for hex, name in palette %}
+        <label class="swatch" title="{{ name }}"><input type="radio" name="{{ f.name }}" value="{{ hex }}" {% if val == hex %}checked{% endif %}><span class="sw" data-c="{{ hex }}"></span><span class="visually-hidden">{{ name }}</span></label>
+        {% endfor %}
+        {% if val and val not in palette|map('first')|list %}
+        <label class="swatch" title="Current colour"><input type="radio" name="{{ f.name }}" value="{{ val }}" checked><span class="sw" data-c="{{ val }}"></span><span class="visually-hidden">Current colour</span></label>
+        {% endif %}
+      </fieldset>
+    {% else %}
+    <label class="s{{ f.span }}" for="{{ id }}">{{ f.label }}
+      {% if f.kind == 'select' %}
+        <select class="input" id="{{ id }}" name="{{ f.name }}">
+          {% if f.blank %}<option value="">{{ f.blank }}</option>{% endif %}
+          {% for c in f.choices %}<option value="{{ c }}" {% if val|string == c %}selected{% endif %}>{{ spec.labels.get(c) or words.get(c) or c|label }}</option>{% endfor %}
+        </select>
+      {% elif f.kind == 'ref' %}
+        <select class="input" id="{{ id }}" name="{{ f.name }}" {% if not f.blank %}required{% endif %}>
+          {% if f.blank %}<option value="">{{ f.blank }}</option>{% elif not val %}<option value="">Pick one</option>{% endif %}
+          {% for rid, name in refs[f.ref] %}<option value="{{ rid }}" {% if val == rid %}selected{% endif %}>{{ name }}</option>{% endfor %}
+        </select>
+      {% elif f.kind == 'parent' %}
+        <select class="input" id="{{ id }}" name="{{ f.name }}">
+          <option value="">{{ f.blank }}</option>
+          {% if parents[0] %}<optgroup label="Courses">{% for pv, n in parents[0] %}<option value="{{ pv }}" {% if pv == val %}selected{% endif %}>{{ n }}</option>{% endfor %}</optgroup>{% endif %}
+          {% if parents[1] %}<optgroup label="Projects">{% for pv, n in parents[1] %}<option value="{{ pv }}" {% if pv == val %}selected{% endif %}>{{ n }}</option>{% endfor %}</optgroup>{% endif %}
+        </select>
+      {% elif f.kind in ('area', 'md', 'links') %}
+        <textarea class="input {{ 'small' if f.kind != 'md' }}" id="{{ id }}" name="{{ f.name }}" maxlength="{{ f.max }}" placeholder="{{ f.placeholder }}">{{ val }}</textarea>
+      {% elif f.kind == 'date' %}
+        <input class="input" id="{{ id }}" type="date" name="{{ f.name }}" value="{{ val }}">
+      {% elif f.kind == 'time' %}
+        <input class="input" id="{{ id }}" type="time" name="{{ f.name }}" value="{{ val }}">
+      {% elif f.kind in ('int', 'dec') %}
+        <input class="input" id="{{ id }}" type="number" inputmode="decimal" name="{{ f.name }}" value="{{ val }}" step="{{ f.step if f.kind == 'dec' else 1 }}"{% if f.lo is not none %} min="{{ f.lo }}"{% endif %}{% if f.hi is not none %} max="{{ f.hi }}"{% endif %}>
+      {% else %}
+        <input class="input" id="{{ id }}" name="{{ f.name }}" value="{{ val }}" maxlength="{{ f.max }}" placeholder="{{ f.placeholder }}"{% if f.name == spec.title_field %} required{% if not row %} autofocus{% endif %}{% endif %}>
+      {% endif %}
+      {% if f.help or f.kind == 'md' %}<span class="help">{{ f.help or 'Markdown, with $maths$ if you need it.' }}</span>{% endif %}
+    </label>
+    {% endif %}
+    {% if kind == 'paper' and f.name == 'title' and extra.link_project_id %}
+    <label class="s6">Why it matters for {{ extra.link_project }}<input class="input" name="why_relevant" maxlength="2000" value="{{ extra.why_relevant }}" placeholder="optional"></label>
+    {% endif %}
+  {% endfor %}
+  </div>
+  <div class="actions">
+    <button class="btn" type="submit">{{ 'Save' if row else 'Add ' ~ noun }}</button>
+    {% if not row and not extra.link_project_id %}<button class="btn btn-quiet" type="submit" name="again" value="1">Add and add another</button>{% endif %}
+    <a class="btn btn-quiet" href="{{ back }}">Cancel</a>
+    {% if row %}<a class="delete-link" href="{{ url_for('edit.remove', kind=kind, rid=row.id, next=back) }}">Delete {{ noun }}</a>{% endif %}
+  </div>
+</form>
+{% endblock %}

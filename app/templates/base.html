@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  {% if g.user %}<meta name="data-version" content="{{ data_version() }}">{% endif %}
+  <title>{% block title %}Pomodoro{% endblock %}</title>
+  <link rel="icon" href="{{ url_for('static', filename='tomato.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  {% block head %}{% endblock %}
+</head>
+<body class="{% block bodyclass %}{% endblock %}">
+  <div class="topbar"><header class="top">
+    <a class="brand" href="{{ url_for('views.home') }}"><img src="{{ url_for('static', filename='tomato.svg') }}" alt="" width="20" height="20">Pomodoro</a>
+    {% if g.user %}
+    {% set here = request.endpoint or '' %}
+    <nav class="tabs" aria-label="Sections">
+      <a href="{{ url_for('views.home') }}" {% if here == 'views.home' %}aria-current="page"{% endif %}>Today</a>
+      <a href="{{ url_for('plan.index') }}" {% if here.startswith('plan.') %}aria-current="page"{% endif %}>Plan</a>
+      <a href="{{ url_for('views.study') }}" {% if here in ('views.study', 'views.course') %}aria-current="page"{% endif %}>Study</a>
+      <a href="{{ url_for('views.research') }}" {% if here in ('views.research', 'views.project', 'views.papers') %}aria-current="page"{% endif %}>Research</a>
+      <a href="{{ url_for('notes.index') }}" {% if here.startswith('notes.') or here == 'views.note' %}aria-current="page"{% endif %}>Notes</a>
+      <a href="{{ url_for('views.log') }}" {% if here == 'views.log' %}aria-current="page"{% endif %}>Log</a>
+    </nav>
+    <a class="mini" id="mini" href="{{ url_for('views.home') }}" hidden>
+      <span class="mini-dot" aria-hidden="true"></span><span class="mini-phase"></span><span class="mini-clock num"></span>
+    </a>
+    <a class="qpill" id="qpill" href="{{ url_for('views.home', start='quick') }}" title="Start a focus session now, name it later" hidden><span class="qpill-dot" aria-hidden="true"></span>Start focus</a>
+    <button class="mini-sound link" id="mini-sound" type="button" title="Browsers keep sound off on a new page until you click. Click to hear the ticking or noise again." hidden>Resume sound</button>
+    <nav class="nav" aria-label="Account">
+      {% if g.user.is_admin %}<a href="{{ url_for('admin.invite_list') }}">Admin</a>{% endif %}
+      <a href="{{ url_for('views.search') }}" id="searchlink" title="Search (press /)">Search</a>
+      <a href="{{ url_for('views.guide') }}">Guide</a>
+      <a href="{{ url_for('views.settings') }}">Settings</a>
+      <form method="post" action="{{ url_for('auth.logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="link" type="submit">Log out</button>
+      </form>
+    </nav>
+    {% else %}
+    {% block signin %}<nav class="nav" aria-label="Account"><a href="{{ url_for('auth.google_start') }}">Sign in</a></nav>{% endblock %}
+    {% endif %}
+  </header>{% if g.user %}<div class="hprogress" id="hprogress" hidden aria-hidden="true"><span></span></div>{% endif %}</div>
+  {% block hero %}{% endblock %}
+  <main class="wrap" id="main" {% block live %}data-live{% endblock %}>
+    {% block content %}{% endblock %}
+  </main>
+  <script src="{{ url_for('static', filename='ui.js') }}" defer></script>
+  {% if g.user %}<script src="{{ url_for('static', filename='sound.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='mini.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='live.js') }}" defer></script>{% endif %}
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

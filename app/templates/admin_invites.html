@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Invites and users · Pomodoro{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Invites and users</h1><p class="sub">Each code works once. The plan you pick decides how much the new account can store.</p></div>
+<section class="card">
+  <h2>New invite</h2>
+  {% if new_code %}
+  {% set link = config.PUBLIC_URL ~ url_for('auth.login', code=new_code) %}
+  <div class="newcode" role="status">
+    <p>New code. Copy it now, it won't be shown again:</p>
+    <output class="code big">{{ new_code }}</output>
+    <label class="invite-msg">Message to send
+      <textarea class="input small" id="invite-text" readonly>Hi! I've set you up on Pomodoro, the study planner and focus timer I use with Claude.
+Open this link and sign in with Google, your invite code is filled in for you:
+{{ link }}
+(If it asks for a code: {{ new_code }}. It works once.)
+Then open "Guide" at the top: it shows how to connect Claude in a few minutes.</textarea></label>
+    <button class="btn btn-quiet" type="button" data-copy="#invite-text">Copy message</button>
+  </div>
+  {% endif %}
+  <form method="post" class="row">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="grow">For whom<input class="input" name="note" maxlength="200" placeholder="e.g. Ali"></label>
+    <label>Plan<select class="input" name="plan">{% for p in plans %}<option value="{{ p.key }}">{{ p.label }}, {{ p.text_mb }} MB of notes</option>{% endfor %}</select></label>
+    <label>Valid for (days)<input class="input" name="days" type="number" min="1" max="60" value="14"></label>
+    <button class="btn" type="submit">Create code</button>
+  </form>
+  <table class="table">
+    <thead><tr><th>For</th><th>Plan</th><th>Created</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for inv, used_email in rows %}
+      <tr>
+        <td>{{ inv.note or "–" }}</td>
+        <td>{{ inv.plan|label }}</td>
+        <td>{{ inv.created_at.strftime('%d.%m.%Y') }}</td>
+        <td>
+          {% if inv.used_at %}Used by {{ used_email or "a deleted account" }}
+          {% elif inv.expires_at < now %}Expired
+          {% else %}Open until {{ inv.expires_at.strftime('%d.%m.%Y') }}{% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="4" class="muted">No invites yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+<section class="card" id="users">
+  <h2>Users</h2>
+  {% if changed %}<p class="saved" role="status">Plan changed.</p>{% endif %}
+  <table class="table">
+    <thead><tr><th>Account</th><th>Storage used</th><th>Plan</th></tr></thead>
+    <tbody>
+    {% for u, use in users %}
+      <tr>
+        <td>{{ u.name or u.email }}<br><span class="meta">{{ u.email }}{% if u.is_admin %}, admin{% endif %}</span></td>
+        <td class="num">{{ use.text_used_mb }} of {{ use.text_limit_mb }} MB</td>
+        <td>
+          <form method="post" action="{{ url_for('admin.set_plan', uid=u.id) }}" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <select class="input" name="plan" aria-label="Plan for {{ u.email }}">{% for p in plans %}<option value="{{ p.key }}" {% if p.key == u.plan %}selected{% endif %}>{{ p.label }}</option>{% endfor %}</select>
+            <button class="btn btn-quiet" type="submit">Change</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}
