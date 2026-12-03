@@ -20,9 +20,10 @@ what the hosted instance uses.
 See the [README](../README.md#run-it-on-your-computer): `make env && docker compose up --build`, then **Dev sign-in**
 on <http://localhost:8080>.
 
-Dev sign-in (`DEV_LOGIN=1`) lets you sign in as any email without Google. It only works when the site runs on
-`http://localhost` (or `127.0.0.1`) with `SECURE_COOKIES=0`: with any other `PUBLIC_URL` the app refuses to start,
-so it can't be left on by mistake on a server.
+Dev sign-in (`DEV_LOGIN=1`) lets you sign in as any email without Google. The app refuses to start with it
+unless the site runs on `http://localhost` (or `127.0.0.1`) with `SECURE_COOKIES=0` and `PROXY_HOPS=0`, and it
+only accepts visitors from this computer or a private network (Docker's network, your LAN). Still: never expose
+a dev server to a network you don't trust; anyone on it can sign in as anyone.
 
 Claude can't reach `localhost`, so to try the connector locally use **Claude Code** with a loopback client, or
 expose your machine through an https tunnel and set `PUBLIC_URL` to the tunnel address (then dev sign-in is off;
@@ -56,6 +57,7 @@ are per instance (see [security.md](security.md#known-limits)).
 | `SECURE_COOKIES` | no (`1`) | `0` only for plain-http local development |
 | `DEV_LOGIN` | no (`0`) | `1` for sign-in without Google, local only (refused unless `PUBLIC_URL` is `http://localhost…`) |
 | `PROXY_HOPS` | no (`1`) | Reverse proxies in front of the app that set `X-Forwarded-For`/`-Proto`. `1` on Cloud Run, `0` when people reach uvicorn directly. Too high lets clients fake their IP. |
+| `ALLOWED_HOSTS` | no | Other host names the site answers to (comma-separated), e.g. the `…run.app` address next to your domain. Requests for any other `Host` get 400, which also stops DNS-rebinding pages. |
 | `FIGURE_RENDERER_URL`, `FIGURE_RENDERER_TOKEN` | no | The figure renderer and its shared secret, see [Figures](#figures) |
 | `FIGURE_DAILY_LIMIT` | no (`60`) | New figures one user may draw per day |
 | `REQUEST_EMAIL` | no | Address for "Request access" on the landing page; empty hides the button |

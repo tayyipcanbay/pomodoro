@@ -20,7 +20,7 @@ import hashlib
 import re
 import threading
 import xml.etree.ElementTree as ET
-from functools import lru_cache
+from collections import OrderedDict
 from html import escape, unescape
 
 import nh3
@@ -65,7 +65,9 @@ _count = threading.local()
 
 def _math(latex: str, display: bool) -> str:
     _count.n = getattr(_count, "n", 0) + 1
-    if _count.n > MAX_FORMULAS or len(latex) > MAX_FORMULA_CHARS:
+    if _count.n > MAX_FORMULAS:                       # plain text, no markup: past the limit, output can't grow
+        return escape(("$$" if display else "$") + latex + ("$$" if display else "$"))
+    if len(latex) > MAX_FORMULA_CHARS:
         return f'<code class="math-error" title="Too much maths to show in one note">{escape(latex)}</code>'
     latex = latex.replace(r"\begin{aligned}", r"\begin{align*}").replace(r"\end{aligned}", r"\end{align*}")
     try:
@@ -146,10 +148,27 @@ def _space_operators(raw: str, display: bool = False) -> str:
     return ET.tostring(root, encoding="unicode") if changed else raw
 
 
+# Code highlighting (Pygments). Some lexers take quadratic time on odd input (a 20 KB block of spaces in one of
+# them takes 40 s), so: only these languages, only blocks and lines up to a size, and only so much code per note.
+# Everything else is shown as plain code. tests/test_notes.py times every language here on hostile input.
+HIGHLIGHT = frozenset("""
+python py python3 c cpp c++ java javascript js typescript ts rust rs go golang sql bash sh shell zsh console json
+yaml yml toml latex tex matlab octave r julia haskell hs kotlin csharp cs scala html css xml diff ocaml fortran
+lisp scheme racket prolog lua php ruby rb swift dart elixir erlang zig coq lean verilog vhdl nasm cmake dockerfile
+ini graphql stan mathematica wolfram powershell make makefile
+""".split())
+MAX_HIGHLIGHT_BLOCK, MAX_HIGHLIGHT_LINE, MAX_HIGHLIGHT_NOTE = 6000, 300, 30_000
+
+
 def _code(code: str, lang: str, _attrs) -> str:
     lang = (lang or "").strip().split()[0].lower() if lang else ""
-    if not lang:
+    if lang not in HIGHLIGHT:
         return ""                                    # markdown-it escapes it as plain code
+    used = getattr(_count, "code", 0)
+    if (len(code) > MAX_HIGHLIGHT_BLOCK or used + len(code) > MAX_HIGHLIGHT_NOTE
+            or any(len(line) > MAX_HIGHLIGHT_LINE for line in code.split("\n"))):
+        return ""
+    _count.code = used + len(code)
     try:
         lexer = get_lexer_by_name(lang, stripall=False)
     except ClassNotFound:
@@ -276,13 +295,39 @@ _default_fence = None
 _md = _build()
 
 
-@lru_cache(maxsize=256)
-def _render(text: str) -> str:
-    _count.n = 0
+def _render_uncached(text: str) -> str:
+    _count.n = _count.code = 0
     html = _md.render(text)
     return nh3.clean(html, tags=HTML_TAGS | MATH_TAGS, attributes=ATTRS, url_schemes={"http", "https", "mailto"},
                      strip_comments=True, link_rel="noopener noreferrer",
                      filter_style_properties={"text-align"})
+
+
+# Rendered notes are kept for the next view, within a fixed size: an entry-count limit alone let a few large,
+# different previews fill gigabytes. Only results up to CACHE_ENTRY characters are kept, CACHE_TOTAL in all.
+CACHE_ENTRY, CACHE_TOTAL = 200_000, 4_000_000
+_cache: "OrderedDict[str, str]" = OrderedDict()
+_cache_size = 0
+_cache_lock = threading.Lock()
+
+
+def _render(text: str) -> str:
+    global _cache_size
+    with _cache_lock:
+        if text in _cache:
+            _cache.move_to_end(text)
+            return _cache[text]
+    html = _render_uncached(text)
+    cost = len(text) + len(html)
+    if cost <= CACHE_ENTRY:
+        with _cache_lock:
+            if text not in _cache:
+                _cache[text] = html
+                _cache_size += cost
+                while _cache_size > CACHE_TOTAL:
+                    old_text, old_html = _cache.popitem(last=False)
+                    _cache_size -= len(old_text) + len(old_html)
+    return html
 
 
 def markdown(text: str | None) -> Markup:

@@ -23,7 +23,7 @@ def server(app):
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     base = f"http://127.0.0.1:{port}"
-    flask_app = create_app({"PUBLIC_URL": base, "TESTING": True})
+    flask_app = create_app({"PUBLIC_URL": base, "TESTING": True, "ALLOWED_HOSTS": ["localhost"]})   # + the test client
     srv = uvicorn.Server(uvicorn.Config(make_app(flask_app), host="127.0.0.1", port=port, log_level="warning",
                                         lifespan="on"))
     t = threading.Thread(target=srv.run, daemon=True)

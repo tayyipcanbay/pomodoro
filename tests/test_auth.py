@@ -394,7 +394,7 @@ def test_login_next_with_a_tab_stays_home(client):
 
 def dev_app(monkeypatch, **env):
     base = {"DEV_LOGIN": "1", "GOOGLE_CLIENT_ID": "", "GOOGLE_CLIENT_SECRET": "", "PUBLIC_URL": "http://localhost:8080",
-            "SECURE_COOKIES": "0"}
+            "SECURE_COOKIES": "0", "PROXY_HOPS": "0"}
     for k, v in {**base, **env}.items():
         monkeypatch.setenv(k, v)
     return create_app()
@@ -405,6 +405,7 @@ def dev_app(monkeypatch, **env):
     {"PUBLIC_URL": "http://pomodoro.example.com"},                              # reachable by others over http
     {"PUBLIC_URL": "http://192.168.1.10:8080"},
     {"SECURE_COOKIES": "1", "PUBLIC_URL": "http://localhost:8080"},
+    {"PROXY_HOPS": "1"},                                                        # the visitor's address could be faked
 ])
 def test_dev_login_refuses_anything_but_localhost(monkeypatch, env):
     with pytest.raises(RuntimeError, match="DEV_LOGIN"):
@@ -445,3 +446,26 @@ def test_proxy_hops_is_bounded(monkeypatch):
     monkeypatch.setenv("PROXY_HOPS", "9")
     with pytest.raises(RuntimeError, match="PROXY_HOPS"):
         create_app()
+
+
+def test_dev_login_only_for_visitors_on_this_computer_or_a_private_network(monkeypatch):
+    """A container started with -p 8080:8080 on a server: strangers must not be able to sign in."""
+    app = dev_app(monkeypatch, ADMIN_EMAILS="boss@example.com")
+    for addr, ok in (("127.0.0.1", True), ("172.17.0.1", True), ("192.168.1.20", True),
+                     ("203.0.113.66", False), ("2001:db8::1", False)):
+        c = app.test_client()
+        r = c.get("/auth/dev", environ_base={"REMOTE_ADDR": addr})
+        assert (r.status_code == 200) is ok, (addr, r.status_code)
+        if not ok:
+            token = csrf_from(app.test_client().get("/auth/dev").get_data(as_text=True))
+            assert c.post("/auth/dev", data={"email": "boss@example.com", "csrf_token": token},
+                          environ_base={"REMOTE_ADDR": addr}).status_code in (400, 403)
+
+
+def test_requests_for_other_host_names_are_refused(monkeypatch, client):
+    """DNS rebinding: a page on evil.example that resolves to the server must not be able to use it."""
+    assert client.get("/", headers={"Host": "evil.example"}).status_code == 400
+    assert client.get("/", headers={"Host": "localhost"}).status_code == 200
+    monkeypatch.setenv("ALLOWED_HOSTS", "pomodoro-abc.a.run.app")
+    other = create_app().test_client()
+    assert other.get("/healthz", headers={"Host": "pomodoro-abc.a.run.app"}).status_code == 200

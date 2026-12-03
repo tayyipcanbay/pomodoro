@@ -233,3 +233,55 @@ def test_storage_limit(make_user, monkeypatch):
         u.plan = "plus"; s.commit()
     assert new_note(c, body="y" * 1500).status_code == 302              # Plus has more room
     assert "Plus plan" in c.get("/settings").get_data(as_text=True)
+
+
+# ---------- rendering can't be used to tie up the server ----------
+
+HOSTILE = ["ab ", " ", '"a', "'", "(", "{", "\\", "/*", "#", "<", "$", "%", "-", "`", "=", "a = \"b\\\" ' ( [ { /* # % ;"]
+
+
+@pytest.mark.parametrize("lang", sorted({"python", "java", "c", "cpp", "r", "javascript", "rust", "sql", "bash",
+                                          "latex", "matlab", "haskell", "csharp", "make", "toml", "ruby", "scala"}))
+def test_highlighting_stays_fast_on_hostile_code(lang):
+    """Some Pygments lexers are quadratic: within the size limits every allowed language must stay quick."""
+    import time
+    from app.render import MAX_HIGHLIGHT_BLOCK, MAX_HIGHLIGHT_LINE, _code, _count
+    worst = 0.0
+    for unit in HOSTILE:
+        line = (unit * (MAX_HIGHLIGHT_LINE // len(unit) + 1))[:MAX_HIGHLIGHT_LINE]
+        block = "\n".join([line] * (MAX_HIGHLIGHT_BLOCK // (MAX_HIGHLIGHT_LINE + 1)))
+        _count.code = 0
+        t = time.perf_counter()
+        _code(block, lang, None)
+        worst = max(worst, time.perf_counter() - t)
+    assert worst < 1.0, f"{lang}: {worst:.2f} s for one block"
+
+
+def test_slow_languages_and_huge_blocks_are_shown_as_plain_code():
+    import time
+    t = time.perf_counter()
+    html = str(markdown("```autoit\n" + " " * 20_000 + "x\n```\n\n```python\n" + "x = 1  # " + "a" * 400 + "\n```"))
+    assert time.perf_counter() - t < 1 and '<span class="' not in html and "<pre><code" in html
+
+
+def test_highlighting_has_a_budget_per_note():
+    block = "```python\n" + "\n".join(["x = 1"] * 900) + "\n```\n\n"       # ~5.4 KB each
+    html = str(markdown(block * 10))
+    assert 4 <= html.count('<span class="n">x</span>') // 900 <= 6          # the first ~30 KB only
+
+
+def test_maths_past_the_limit_is_plain_text():
+    from app.render import MAX_FORMULAS
+    text = "$x$ " * (MAX_FORMULAS + 2000)
+    html = str(markdown(text))
+    assert html.count("<math") == MAX_FORMULAS and "math-error" not in html
+    assert len(html) < 2_000 * 10 + MAX_FORMULAS * 300                       # no markup per extra formula
+
+
+def test_render_cache_is_bounded_by_size():
+    from app import render
+    for i in range(40):
+        markdown(f"note {i} " + "𝔸" * 150_000)                         # each too big to keep
+        markdown(f"small {i} " + "word " * 2_000)
+    assert render._cache_size <= render.CACHE_TOTAL
+    assert all(len(k) + len(v) <= render.CACHE_ENTRY for k, v in render._cache.items())

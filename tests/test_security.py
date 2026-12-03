@@ -56,7 +56,7 @@ def test_export_is_a_download_not_a_page(me):
 def test_maths_per_note_is_capped():
     from app.render import MAX_FORMULAS, markdown
     out = str(markdown("$x$ " * (MAX_FORMULAS + 50)))
-    assert out.count("<math") == MAX_FORMULAS and out.count("math-error") == 50
+    assert out.count("<math") == MAX_FORMULAS and out.count("math-error") == 0 and out.count("$x$") == 50
 
 
 def test_pages_are_isolated_from_other_windows(me):

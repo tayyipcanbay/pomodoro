@@ -6,6 +6,7 @@ Flow: /login → /auth/google → Google → /auth/google/callback
   anyone else              → /join asks for an invite code (15 minutes to enter it)
 """
 
+import ipaddress
 import re
 import time
 import uuid
@@ -157,6 +158,10 @@ def google_start():
 
 # ---------- local development: sign in without Google ----------
 
+# This computer and private networks (RFC 1918, IPv6 unique-local and link-local). Not ipaddress.is_private, which
+# also counts documentation ranges such as 203.0.113.0/24.
+LOCAL_NETWORKS = [ipaddress.ip_network(n) for n in ("127.0.0.0/8", "::1/128", "10.0.0.0/8", "172.16.0.0/12",
+                                                    "192.168.0.0/16", "fc00::/7", "fe80::/10")]
 DEV_EMAIL = re.compile(r"[^@\s]{1,64}@[^@\s]{1,190}")
 
 
@@ -166,10 +171,19 @@ def dev_login():
 
     Only exists with DEV_LOGIN=1, which create_app() refuses unless PUBLIC_URL is http://localhost (or 127.0.0.1)
     with SECURE_COOKIES=0, so it can't be switched on for a site other people reach. New accounts skip the
-    invite step; emails in ADMIN_EMAILS become admins, as with Google."""
+    invite step; emails in ADMIN_EMAILS become admins, as with Google. Never expose a DEV_LOGIN server to a
+    network you don't trust."""
     from flask import abort
     if not current_app.config.get("DEV_LOGIN"):
         abort(404)
+    # Even with DEV_LOGIN on, only from this computer or a private network (Docker's bridge, a home LAN): a
+    # container started with its port open to the internet still won't let strangers sign in.
+    try:
+        ip = ipaddress.ip_address(request.remote_addr or "")
+    except ValueError:
+        abort(403)
+    if not any(ip in net for net in LOCAL_NETWORKS):
+        abort(403)
     error = None
     if request.method == "POST":                     # CSRF is checked by Flask-WTF before we get here
         email = (request.form.get("email") or "").strip().lower()

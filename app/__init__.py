@@ -55,6 +55,9 @@ def _config_from_env(env) -> dict:
         # Reverse proxies in front of the app that set X-Forwarded-For/Proto: 1 on Cloud Run (its front end),
         # 0 when people reach uvicorn directly. Too high a number lets clients fake their IP for rate limits.
         "PROXY_HOPS": int(env.get("PROXY_HOPS", "1") or 0),
+        # Other host names the site answers to besides PUBLIC_URL's (comma-separated), e.g. the run.app address.
+        # Requests for any other Host get 400, so a DNS-rebinding page can't talk to the app.
+        "ALLOWED_HOSTS": [h.strip().lower() for h in env.get("ALLOWED_HOSTS", "").split(",") if h.strip()],
     }
 
 
@@ -78,6 +81,13 @@ def create_app(overrides: dict | None = None) -> Flask:
             raise RuntimeError("DEV_LOGIN=1 only works on a local site: PUBLIC_URL=http://localhost:… and SECURE_COOKIES=0")
     if not 0 <= app.config["PROXY_HOPS"] <= 5:
         raise RuntimeError("PROXY_HOPS must be between 0 and 5")
+    if app.config["DEV_LOGIN"] and app.config["PROXY_HOPS"]:
+        # Dev sign-in also checks that the visitor is on this computer or its private network (auth.dev_login);
+        # behind a proxy that address would come from a header anyone can set.
+        raise RuntimeError("DEV_LOGIN=1 needs PROXY_HOPS=0 (people reach the app directly, not through a proxy)")
+    public_host = urlsplit(app.config["PUBLIC_URL"]).hostname or ""
+    app.config["TRUSTED_HOSTS"] = [public_host, *app.config["ALLOWED_HOSTS"]] + (
+        ["localhost", "127.0.0.1", "::1"] if app.config["DEV_LOGIN"] else [])
     if len(app.config["SECRET_KEY"]) < 32:
         raise RuntimeError("SECRET_KEY must be at least 32 characters")
     if app.config["SECURE_COOKIES"] and not app.config["PUBLIC_URL"].startswith("https://"):
