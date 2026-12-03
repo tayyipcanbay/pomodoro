@@ -68,9 +68,11 @@ def export_mcp_tools(target: Path) -> int:
 def scan(label: str, path: Path, count: int) -> list[str]:
     REPORTS.mkdir(exist_ok=True)
     out = REPORTS / f"skillspector-{label}.json"
-    cmd = [*skillspector_cmd(), "scan", str(path), "--recursive", "--no-llm", "--max-skills", str(max(count, 1)),
-           "--format", "json", "--output", str(out), "--report", f"sarif={REPORTS / f'skillspector-{label}.sarif'}"]
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+    base = [*skillspector_cmd(), "scan", str(path), "--recursive", "--no-llm", "--max-skills", str(max(count, 1))]
+    proc = subprocess.run([*base, "--format", "json", "--output", str(out)], capture_output=True, text=True)
+    # The same scan as SARIF, for GitHub code scanning (static analysis gives the same result every run).
+    subprocess.run([*base, "--format", "sarif", "--output", str(REPORTS / f"skillspector-{label}.sarif")],
+                   capture_output=True, text=True)
     if not out.exists():
         return [f"{label}: SkillSpector didn't produce a report (exit {proc.returncode}):\n{proc.stderr[-2000:]}"]
     report = json.loads(out.read_text())
