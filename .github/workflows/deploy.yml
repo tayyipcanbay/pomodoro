@@ -2,9 +2,9 @@
 # are stored in GitHub. Off until you set it up (docs/deploy-gcp.md): every job is skipped while the
 # repository variable GCP_PROJECT_ID is empty, so forks never try to deploy.
 #
-#   push to main       → staging    (GitHub environment "staging")
-#   tag v1.2.3         → production (GitHub environment "production": add required reviewers there)
-#   Actions → Deploy   → either, by hand
+#   merge to main      → production (GitHub environment "production", which only main may use; main itself only
+#                        changes through pull requests whose checks passed, see docs/deploy-gcp.md §5)
+#   Actions → Deploy   → production or staging, by hand
 #
 # Settings live on the Cloud Run services themselves (env vars and Secret Manager references, set once by
 # hand, see docs/deploy-gcp.md), so this workflow only ships code and never sees a secret. Images are built
@@ -15,20 +15,19 @@ name: Deploy
 on:
   push:
     branches: [main]
-    tags: ["v*.*.*"]
   workflow_dispatch:
     inputs:
       environment:
         description: Where to deploy
         type: choice
-        options: [staging, production]
-        default: staging
+        options: [production, staging]
+        default: production
 
 permissions:
   contents: read
 
 concurrency:
-  group: deploy-${{ github.ref }}
+  group: deploy-${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'production' }}
   cancel-in-progress: false
 
 jobs:
@@ -36,7 +35,7 @@ jobs:
     if: vars.GCP_PROJECT_ID != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    environment: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || (startsWith(github.ref, 'refs/tags/v') && 'production' || 'staging') }}
+    environment: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'production' }}
     permissions:
       contents: read
       id-token: write          # to swap GitHub's OIDC token for short-lived Google credentials
@@ -46,7 +45,7 @@ jobs:
       #   IMAGE_REPO (that environment's Artifact Registry repository, e.g. europe-west1-docker.pkg.dev/p/pomodoro-staging)
       # Per repository: GCP_PROJECT_ID, GCP_REGION, GCP_WIF_PROVIDER
       # Google gives each deploy account only to runs in its GitHub environment (docs/deploy-gcp.md, step 4), and
-      # GitHub runs a job in "production" only after its required reviewer approves.
+      # GitHub lets only main into "production".
       REGION: ${{ vars.GCP_REGION }}
       IMAGE_REPO: ${{ vars.IMAGE_REPO }}
     steps:

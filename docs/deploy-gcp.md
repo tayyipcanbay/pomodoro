@@ -1,18 +1,19 @@
-# Deploying to Google Cloud Run (with a staging copy)
+# Deploying to Google Cloud Run (with an optional staging copy)
 
 This is how the hosted instance runs: two Cloud Run services (web app, figure renderer) per environment, a
 PostgreSQL database on [Neon](https://neon.tech) (any PostgreSQL works), and GitHub Actions deploying with
 Workload Identity Federation, so no Google key is ever stored in GitHub.
 
-| | staging | production |
+| | production | staging (optional) |
 |---|---|---|
-| Deploys on | every push to `main` | a tag `v1.2.3` (after an approval) |
-| Services | `pomodoro-staging`, `pomodoro-figures-staging` | `pomodoro`, `pomodoro-figures` |
-| Database | its own (a Neon branch of production is handy) | production |
-| Google sign-in | its own OAuth client, or the same client with the staging callback added | |
+| Deploys on | every merge to `main` | by hand: *Actions → Deploy → Run workflow* |
+| Services | `pomodoro`, `pomodoro-figures` | `pomodoro-staging`, `pomodoro-figures-staging` |
+| Database | production | its own (a Neon branch of production is handy) |
+| Google sign-in | | its own OAuth client, or the same client with the staging callback added |
 
-Staging is where you click through a release before tagging it, and where you point a **test** Claude
-connector, so testing never touches real data.
+`main` changes only through pull requests whose CI and Security checks passed (step 5), so each merge is a
+tested release. Staging, if you set it up, is where you try a branch by hand and point a **test** Claude
+connector, so testing never touches real data. Skip every `staging` line below if you don't want it.
 
 ## 1. Project, budget, APIs (once)
 
@@ -91,8 +92,8 @@ Add `https://<PUBLIC_URL host>/auth/google/callback` to the Google OAuth client 
 GitHub Actions deploys with **Workload Identity Federation**: GitHub's short-lived OIDC token is exchanged for
 Google credentials, so no key is stored anywhere. Use one deploy account **per environment**, and let only jobs
 running in that **GitHub environment** become it. GitHub puts the environment in the token's subject
-(`repo:<owner>/<repo>:environment:production`) and runs a `production` job only after its required reviewer
-approves, so a workflow that leaves out `environment:`, or a re-pushed tag, gets no production credentials.
+(`repo:<owner>/<repo>:environment:production`) and lets only `main` into the `production` environment, so a
+workflow on another branch, or one that leaves out `environment:`, gets no production credentials.
 
 ```bash
 PROJECT=<project-id>; REGION=europe-west1; REPO=<github-user>/pomodoro; NUMBER=$(gcloud projects describe $PROJECT --format 'value(projectNumber)')
@@ -128,8 +129,8 @@ gcloud iam workload-identity-pools providers describe github --location global -
 ```
 
 The deploy accounts get no project-wide roles: two services, one image repository and two runtime accounts each.
-What keeps production safe is then on GitHub's side, so set it up before the first tag (below): the
-`production` environment's required reviewer and its deployment rule (tags `v*` only).
+Who may deploy to production is then decided on GitHub's side, so set it up before the first deploy (below):
+the `production` environment's deployment rule (`main` only) and the ruleset that protects `main` (step 5).
 
 In GitHub, **Settings → Secrets and variables → Actions → Variables** (these are not secret):
 
@@ -142,14 +143,14 @@ In GitHub, **Settings → Secrets and variables → Actions → Variables** (the
 | `APP_SERVICE`, `RENDERER_SERVICE`, `PUBLIC_URL` | each environment | the services and address of that environment |
 | `IMAGE_REPO` | each environment | `europe-west1-docker.pkg.dev/<project-id>/pomodoro-staging` (or `-production`) |
 
-**Settings → Environments:** create `staging` and `production` with those variables. On `production`, add yourself
-as a **required reviewer**, turn on *Prevent self-review* if others can push, and under *Deployment branches and
-tags* allow only tags `v*`. Add a **tag ruleset** for `v*` that blocks updates and deletions, so a release tag
-can't be moved to other code after you approved it. The Google-side bindings above make the environment the
-only way to the production account; GitHub's environment rules decide who gets into it.
+**Settings → Environments:** create `production` (and `staging`, if you want it) with those variables. On
+`production`, under *Deployment branches and tags*, choose *Selected branches and tags* and add `main` only.
+Optionally add yourself as a **required reviewer**: then every deploy waits for your click. The Google-side
+bindings above make the environment the only way to the production account; GitHub's environment rules and the
+`main` ruleset decide what gets into it.
 
-Then a push to `main` deploys staging, and `git tag v1.0.0 && git push --tags` deploys production after you
-approve it. *Actions → Deploy → Run workflow* deploys either by hand (from `main` or a tag only).
+Then every merged pull request deploys production. *Actions → Deploy → Run workflow* deploys by hand: production
+from `main`, or staging from any branch.
 
 ## 5. Protect `main` (once)
 

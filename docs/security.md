@@ -134,7 +134,8 @@ Report problems privately: [SECURITY.md](../SECURITY.md).
 - Docker images run as a non-root user with read-only code; Compose also runs them read-only with no capabilities.
 - GitHub Actions are pinned to commit SHAs, workflows default to read-only permissions, checkouts don't keep
   credentials, and deploys use Workload Identity Federation (no stored keys): one deploy account per GitHub
-  environment, which only jobs in that environment can become (production needs a reviewer's approval). Images
+  environment, which only jobs in that environment can become (production only from `main`, which changes only
+  through pull requests whose checks passed). Images
   are built in GitHub, pushed to that environment's own registry and deployed by digest; the deploy accounts
   have no project-wide roles and can't start Cloud Build ([deploy-gcp.md](deploy-gcp.md#4-deploys-from-github-once)).
 - CI runs CodeQL (Python, JavaScript, Actions), bandit, pip-audit, npm audit, gitleaks, dependency review on
