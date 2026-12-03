@@ -1,0 +1,8 @@
+# gitleaks: the default rules, plus one exception: the fake SECRET_KEYs the tests use
+# (tests/conftest.py, tests/e2e/conftest.py). Only these exact made-up values are allowed.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fake SECRET_KEYs used only by the tests"
+regexes = ['''^(test|e2e)-secret-key-that-is-long-enough-\d+$''']
