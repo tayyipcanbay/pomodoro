@@ -58,8 +58,8 @@ seed: $(BIN)/activate  ## Fill an account with demo data:  make seed EMAIL=you@e
 test: $(BIN)/activate  ## Python tests (needs the test database: make db)
 	$(BIN)/pytest -q
 
-e2e: $(BIN)/activate renderer/node_modules  ## Browser tests (installs Chromium for Playwright the first time)
-	$(BIN)/python -m playwright install chromium
+e2e: $(BIN)/activate renderer/node_modules  ## Browser tests (installs Playwright's Chromium unless PLAYWRIGHT_CHROMIUM_EXECUTABLE is set)
+	@if [ -z "$$PLAYWRIGHT_CHROMIUM_EXECUTABLE" ]; then $(BIN)/python -m playwright install chromium; fi
 	$(BIN)/pytest -q -m e2e tests/e2e
 
 renderer-test: renderer/node_modules  ## Figure renderer tests (real TeX, about a minute)
