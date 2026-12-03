@@ -24,7 +24,7 @@ RUN chmod -R a+rX,go-w /srv
 USER app
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --start-period=20s \
-  CMD python -c "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ[\"PORT\"]}/healthz', timeout=2)"
+  CMD python -c "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ[\"PORT\"]}/health', timeout=2)"
 
 # Update the database schema, then serve the website (Flask) and the Claude connector (/mcp) from one process.
 CMD ["sh", "-c", "python -m app.migrate && exec uvicorn --factory app.asgi:make_app --host 0.0.0.0 --port ${PORT} --workers 1 --no-server-header --timeout-graceful-shutdown 10"]

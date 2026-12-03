@@ -91,12 +91,19 @@ Add `https://<PUBLIC_URL host>/auth/google/callback` to the Google OAuth client 
 
 GitHub Actions deploys with **Workload Identity Federation**: GitHub's short-lived OIDC token is exchanged for
 Google credentials, so no key is stored anywhere. Use one deploy account **per environment**, and let only jobs
-running in that **GitHub environment** become it. GitHub puts the environment in the token's subject
-(`repo:<owner>/<repo>:environment:production`) and lets only `main` into the `production` environment, so a
-workflow on another branch, or one that leaves out `environment:`, gets no production credentials.
+running in that **GitHub environment** become it. GitHub puts the environment in the token's subject and
+lets only `main` into the `production` environment, so a workflow on another branch, or one that leaves out
+`environment:`, gets no production credentials. Repositories created since July 2026 (and renamed or
+transferred ones) get subjects with fixed numeric IDs, `repo:<owner>@<owner id>/<repo>@<repo id>:environment:production`,
+which keep pointing at this exact repository even if a new one takes its name; older repositories get
+`repo:<owner>/<repo>:environment:production` unless they opt in. The script below looks the IDs up.
 
 ```bash
 PROJECT=<project-id>; REGION=europe-west1; REPO=<github-user>/pomodoro; NUMBER=$(gcloud projects describe $PROJECT --format 'value(projectNumber)')
+# The token's subject prefix for this repository (with numeric IDs; see above). For an older repository that
+# hasn't opted in, use SUBJECT_PREFIX="repo:${REPO}" instead.
+SUBJECT_PREFIX=$(curl -s "https://api.github.com/repos/${REPO}" | python3 -c 'import json,sys; d=json.load(sys.stdin); o=d["owner"]; print("repo:{}@{}/{}@{}".format(o["login"], o["id"], d["name"], d["id"]))')
+echo "${SUBJECT_PREFIX}"     # e.g. repo:octocat@583231/pomodoro@1296269
 gcloud iam workload-identity-pools create github --location global
 gcloud iam workload-identity-pools providers create-oidc github --location global --workload-identity-pool github \
   --issuer-uri https://token.actions.githubusercontent.com \
@@ -121,7 +128,7 @@ deployer () {   # deployer <env> <app service> <renderer service> <runtime accou
   done
   # Only jobs in this GitHub environment of this repository may become this account:
   gcloud iam service-accounts add-iam-policy-binding $SA --role roles/iam.workloadIdentityUser \
-    --member "principal://iam.googleapis.com/$POOL/subject/repo:$REPO:environment:$1"
+    --member "principal://iam.googleapis.com/${POOL}/subject/${SUBJECT_PREFIX}:environment:$1"
 }
 deployer staging    pomodoro-staging pomodoro-figures-staging pomodoro-staging-run pomodoro-figures-staging-run
 deployer production pomodoro         pomodoro-figures         pomodoro-run         pomodoro-figures-run

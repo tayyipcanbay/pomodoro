@@ -80,7 +80,7 @@ def test_unauthenticated_gets_401_with_metadata_pointer(server):
     assert asm["issuer"] == base
     r = httpx2.post(base + "/mcp", json={}, headers={"Authorization": "Bearer pat_wrong"})
     assert r.status_code == 401
-    assert httpx2.get(base + "/healthz").status_code == 200          # Flask still serves the site
+    assert httpx2.get(base + "/health").status_code == 200          # Flask still serves the site
 
 
 def test_wrong_host_is_refused(server, make_user):

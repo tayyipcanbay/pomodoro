@@ -32,7 +32,7 @@ def join(client, code):
 # ---------- basics ----------
 
 def test_health_and_headers(client):
-    r = client.get("/healthz")
+    r = client.get("/health")
     assert r.status_code == 200 and r.json == {"ok": True}
     csp = r.headers["Content-Security-Policy"]
     assert "default-src 'self'" in csp and "frame-ancestors 'none'" in csp and "form-action 'self'" in csp
@@ -334,7 +334,7 @@ def test_production_cookie_settings(monkeypatch):
     assert app.config["SESSION_COOKIE_NAME"] == "__Host-pomodoro"
     assert app.config["SESSION_COOKIE_SECURE"] and app.config["SESSION_COOKIE_HTTPONLY"]
     assert app.config["SESSION_COOKIE_SAMESITE"] == "Lax"
-    r = app.test_client().get("/healthz")
+    r = app.test_client().get("/health")
     assert "max-age" in r.headers["Strict-Transport-Security"]
 
 
@@ -475,4 +475,4 @@ def test_requests_for_other_host_names_are_refused(monkeypatch, client):
     assert client.get("/", headers={"Host": "localhost"}).status_code == 200
     monkeypatch.setenv("ALLOWED_HOSTS", "pomodoro-abc.a.run.app")
     other = create_app().test_client()
-    assert other.get("/healthz", headers={"Host": "pomodoro-abc.a.run.app"}).status_code == 200
+    assert other.get("/health", headers={"Host": "pomodoro-abc.a.run.app"}).status_code == 200

@@ -59,7 +59,7 @@ def renderer():
     port, token = _free_port(), "e2e-render-token-that-is-long-enough-123456"
     proc = subprocess.Popen(["node", "server.js"], cwd=RENDERER, env={**os.environ, "PORT": str(port), "RENDER_TOKEN": token},
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    _wait(f"http://127.0.0.1:{port}/healthz", proc, "the figure renderer")
+    _wait(f"http://127.0.0.1:{port}/health", proc, "the figure renderer")
     yield {"url": f"http://127.0.0.1:{port}", "token": token}
     proc.terminate()
     proc.wait(10)
@@ -77,7 +77,7 @@ def server(renderer):
         env.update(FIGURE_RENDERER_URL=renderer["url"], FIGURE_RENDERER_TOKEN=renderer["token"])
     proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "--factory", "app.asgi:make_app", "--host", "127.0.0.1",
                              "--port", str(port)], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    _wait(base + "/healthz", proc, "the app")
+    _wait(base + "/health", proc, "the app")
     yield base
     proc.terminate()
     proc.wait(10)
