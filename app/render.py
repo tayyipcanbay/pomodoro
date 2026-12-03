@@ -105,8 +105,13 @@ LIMIT_NAMES = {"lim", "liminf", "limsup", "lim inf", "lim sup", "max", "min", "s
 
 
 def _space_operators(raw: str, display: bool = False) -> str:
+    # raw is latex2mathml's output, which escapes the user's text; it never has a DOCTYPE or entity declarations.
+    # Refuse any that slipped in anyway, so no XML entity expansion can happen here.
+    if "<!" in raw:
+        return raw
     try:
-        root = ET.fromstring(raw)
+        # Safe: see above, and the result is sanitized again by nh3.
+        root = ET.fromstring(raw)  # noqa: S314  # nosec B314
     except ET.ParseError:
         return raw
     changed = False
@@ -284,4 +289,5 @@ def markdown(text: str | None) -> Markup:
     html = _render(_MARKS.sub("", text or ""))
     if _MARK_OPEN in html:
         html = _fill_figures(html)
-    return Markup(html)
+    # Safe: built from nh3-sanitized HTML and our own escaped figure markup.
+    return Markup(html)  # noqa: S704  # nosec B704

@@ -5,8 +5,7 @@ from decimal import Decimal
 import pytest
 
 from app.db import SessionLocal
-from app.models import (Course, Deadline, Milestone, Note, Paper, Profile, Project, ProjectPaper, Requirement, Term,
-                        Topic, User)
+from app.models import (Course, Deadline, Milestone, Note, Paper, Profile, Project, ProjectPaper, Requirement, Topic, User)
 from app.services import overview as O
 from tests.conftest import csrf_from
 

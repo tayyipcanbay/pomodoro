@@ -1,6 +1,6 @@
 """Chains: what counts, periods in the user's timezone, streaks, and who can see what."""
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import update

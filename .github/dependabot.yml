@@ -1,0 +1,21 @@
+# Weekly update pull requests. Each one runs CI and the security checks before you merge it.
+version: 2
+updates:
+  - package-ecosystem: pip          # requirements.in / requirements*.txt (run `make lock` if a PR needs a re-lock)
+    directory: /
+    schedule: {interval: weekly, day: monday}
+    groups:
+      python: {patterns: ["*"]}
+  - package-ecosystem: npm
+    directory: /renderer
+    schedule: {interval: weekly, day: monday}
+    groups:
+      renderer: {patterns: ["*"]}
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly, day: monday}
+    groups:
+      actions: {patterns: ["*"]}
+  - package-ecosystem: docker
+    directories: [/, /renderer]
+    schedule: {interval: weekly, day: monday}

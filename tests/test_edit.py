@@ -156,7 +156,7 @@ def test_delete_asks_first_and_goes_somewhere_that_exists(me):
 
 
 def test_next_must_be_one_of_our_pages(me):
-    ids = seed(me.uid)
+    seed(me.uid)
     r = post_form(me, "/edit/deadline/new?next=//evil.example", {"title": "T", "type": "other", "due_on": "2027-01-01", "status": "todo"})
     assert r.status_code == 302 and not r.headers["Location"].startswith("//") and "evil" not in r.headers["Location"]
 
@@ -221,7 +221,7 @@ def test_deadline_done_and_back(me):
 def test_pages_offer_the_edit_links(me):
     ids = seed(me.uid)
     proj = me.get(f"/research/projects/{ids['project']}").get_data(as_text=True)
-    assert "/edit/project/" in proj and f"/edit/milestone/new?" in proj and "/set" in proj
+    assert "/edit/project/" in proj and "/edit/milestone/new?" in proj and "/set" in proj
     course = me.get(f"/study/courses/{ids['course']}").get_data(as_text=True)
     assert "/edit/course/" in course and "/practice" in course and "/edit/topic/new?" in course
     assert "/edit/paper/" in me.get("/research/papers").get_data(as_text=True)
@@ -233,7 +233,7 @@ def test_pages_offer_the_edit_links(me):
 def test_change_counter_moves_on_changes_only(me):
     seed(me.uid)
     v0 = version(me.uid)
-    me.get("/"); me.get("/study"); me.get(f"/api/changes")
+    me.get("/"); me.get("/study"); me.get("/api/changes")
     assert version(me.uid) == v0                                    # reading changes nothing
     with SessionLocal() as db:
         u = db.get(User, me.uid)

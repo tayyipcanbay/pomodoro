@@ -1,0 +1,28 @@
+name: Bug
+description: Something on the site, the connector or a skill doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "**Security problem?** Don't open an issue: see [SECURITY.md](../blob/main/SECURITY.md)."
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations: {required: true}
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Open Today\n2. Start a 15-minute focus\n3. …"
+    validations: {required: true}
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options: [Website, Claude connector, A skill (Claude plugin), Figure renderer, Self-hosting / setup]
+    validations: {required: true}
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit, browser, OS

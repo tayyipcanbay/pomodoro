@@ -1,6 +1,6 @@
 {# Getting started on Today: ticks itself off from the user's data. Hidden for good with "Hide". #}
 {% set text = {
-  "connect": ("Connect Claude", "Easiest: install the Pomodoro plugin in Claude (Customize, Plugins). Or add just the connector: Settings, Connectors, Add custom connector, then paste <code class=\"inline-copy\">" ~ mcp_url ~ "</code>.", url_for('views.guide') ~ "#connect", "Show me how"),
+  "connect": ("Connect Claude", "Easiest: install the Pomodoro plugin in Claude (Customize, Plugins). Or add just the connector: Settings, Connectors, Add custom connector, then paste <code class=\"inline-copy\">" ~ (mcp_url|e) ~ "</code>.", url_for('views.guide') ~ "#connect", "Show me how"),
   "setup": ("Add your courses", "Ask Claude in a new chat: <span class=\"prompt\">“Set up my semester in Pomodoro: my courses are …”</span> Attach your exam regulations if you have them. Or add a course yourself under Study.", url_for('views.guide') ~ "#setup", "Example prompts"),
   "plan": ("Plan a focus session", "Ask Claude to plan your day, or add one yourself under Plan.", url_for('plan.new', next='/'), "Add a session"),
   "focus": ("Run the timer and press Finish", "Start the session above, tick your goals, write a line for Claude, then Finish.", None, None),

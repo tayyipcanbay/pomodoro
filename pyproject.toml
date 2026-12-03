@@ -24,6 +24,8 @@ ignore = [
   "I001",    # import order is by hand
   "S101",    # assert in tests
   "B008",
+  "B905",    # zip() without strict=: the lists are built to the same length
+  "E741",    # one-letter names like l in short comprehensions
 ]
 
 [tool.ruff.lint.per-file-ignores]

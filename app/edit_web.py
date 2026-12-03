@@ -25,7 +25,7 @@ from app.auth import login_required, safe_next
 from app.db import get_db
 from app.models import (
     COURSE_MODE, COURSE_STATUS, DEADLINE_STATUS, DEADLINE_TYPE, EXAM_TYPE, EXPERIMENT_STATUS, LEVEL, LOG_STATUS, LOG_TYPE,
-    MILESTONE_STATUS, PAPER_STATUS, PROJECT_KIND, PROJECT_STATUS, Course, Experiment, Milestone, Project, Requirement, Term,
+    MILESTONE_STATUS, PAPER_STATUS, PROJECT_KIND, PROJECT_STATUS, Course, Milestone, Project, Requirement, Term,
     Topic, User,
 )
 from app.services import records as R
@@ -247,7 +247,7 @@ def _id_or_none(raw: str):
     try:
         return str(uuid.UUID(raw)) if raw else None
     except ValueError:
-        raise Invalid("Pick one of the options in the list.")
+        raise Invalid("Pick one of the options in the list.") from None
 
 
 def _links_text(links) -> str:
@@ -392,7 +392,8 @@ def _nice_error(spec: Form, e: Exception) -> str:
 
 def _default_back(kind: str, row=None, data: dict | None = None) -> str:
     data = data or {}
-    pick = lambda k: (getattr(row, k, None) if row is not None else None) or data.get(k)
+    def pick(k):
+        return (getattr(row, k, None) if row is not None else None) or data.get(k)
     if kind == "course" and row is not None:
         return url_for("views.course", cid=row.id)
     if kind == "topic" and pick("course_id"):
@@ -603,7 +604,7 @@ def _move(db, kind: str, rid, direction: str) -> None:
     if scope:
         q = q.where(getattr(model, scope) == getattr(row, scope))
     order = [model.position, model.target_on.nulls_last()] if model is Milestone else [model.position]
-    order.append(getattr(model, "title", None) or getattr(model, "name"))
+    order.append(getattr(model, "title", None) or model.name)
     rows = list(db.scalars(q.order_by(*order)))
     for i, r in enumerate(rows):                 # make positions 0..n-1 first, so swapping always works
         r.position = i

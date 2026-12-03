@@ -58,7 +58,7 @@ def today():
     try:
         day = date.fromisoformat(day) if day else None
     except ValueError:
-        raise Invalid("date must be YYYY-MM-DD")
+        raise Invalid("date must be YYYY-MM-DD") from None
     return {**S.list_for_day(get_db(), g.user, day), "timezone": g.user.timezone}
 
 

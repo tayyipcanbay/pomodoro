@@ -22,7 +22,7 @@ def parse_id(value) -> uuid.UUID:
     try:
         return uuid.UUID(str(value))
     except (ValueError, TypeError, AttributeError):
-        raise NotFound()
+        raise NotFound() from None
 
 
 def owned(db: DB, model, user: User, row_id):

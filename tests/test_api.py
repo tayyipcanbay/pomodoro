@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import select
 
 from app.db import SessionLocal
-from app.models import Course, Interval, LogEntry, LogTopic, Session, Topic
+from app.models import Course, LogEntry, LogTopic, Session, Topic
 from tests.conftest import call
 
 
@@ -171,7 +171,7 @@ def test_today_includes_leftovers_but_not_old(me):
     today = date.today()
     new_session(me, title="today")
     new_session(me, title="3 days ago", planned_on=(today - timedelta(days=3)).isoformat())
-    old = new_session(me, title="9 days ago", planned_on=(today - timedelta(days=9)).isoformat())
+    new_session(me, title="9 days ago", planned_on=(today - timedelta(days=9)).isoformat())
     done = new_session(me, title="done 2 days ago", planned_on=(today - timedelta(days=2)).isoformat())
     call(me, "POST", f"/api/sessions/{done['id']}/finish")
     titles = [s["title"] for s in call(me, "GET", "/api/today").json["sessions"]]

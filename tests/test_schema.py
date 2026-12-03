@@ -1,5 +1,4 @@
 """The database itself enforces ownership and history rules."""
-import uuid
 from datetime import date, datetime, timedelta, timezone
 
 import pytest

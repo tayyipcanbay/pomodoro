@@ -7,7 +7,7 @@ from sqlalchemy import select, update
 
 from app import plans
 from app.db import SessionLocal
-from app.models import Course, Note, User
+from app.models import Note, User
 from app.render import markdown
 from app.services import records as R
 from tests.test_auth import join, make_invite
@@ -196,7 +196,7 @@ def test_invite_plan_becomes_user_plan(client, google, make_user):
     with SessionLocal() as s:
         assert s.scalar(select(User.plan).where(User.email == "p@uni.de")) == "plus"
     code2, _ = make_invite()
-    other = make_user("x@uni.de")
+    make_user("x@uni.de")
     with SessionLocal() as s:
         assert s.scalar(select(User.plan).where(User.email == "x@uni.de")) == "basic"
 

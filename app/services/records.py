@@ -407,8 +407,8 @@ def _commit(db: DB, work: Callable[[], Any]):
         db.rollback()
         msg = str(e.orig) if e.orig else ""
         if "unique" in msg.lower() or "duplicate" in msg.lower():
-            raise Invalid("That would duplicate an existing record (same name?).")
-        raise Invalid("That breaks a rule of the data (for example a date order or a link).")
+            raise Invalid("That would duplicate an existing record (same name?).") from None
+        raise Invalid("That breaks a rule of the data (for example a date order or a link).") from None
     except Exception:
         db.rollback()
         raise

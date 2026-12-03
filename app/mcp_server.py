@@ -106,14 +106,14 @@ def tool_errors(fn):
         except ToolError:
             raise
         except NotFound:
-            raise ToolError("Not found. Check the id (use search or get_overview).")
+            raise ToolError("Not found. Check the id (use search or get_overview).") from None
         except Invalid as e:
-            raise ToolError(str(e))
+            raise ToolError(str(e)) from None
         except ValidationError as e:
-            raise ToolError("Invalid input: " + "; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors()[:5]))
+            raise ToolError("Invalid input: " + "; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors()[:5])) from None
         except Exception:
             log.exception("tool %s failed", fn.__name__)
-            raise ToolError("Something went wrong on the server. Try again, or tell the user if it keeps happening.")
+            raise ToolError("Something went wrong on the server. Try again, or tell the user if it keeps happening.") from None
     wrapper.__annotations__ = {**fn.__annotations__, "return": str}
     return wrapper
 

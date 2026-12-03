@@ -1,0 +1,7 @@
+# Changes here need a review from the maintainer (turn on "Require review from Code Owners" for main).
+*                       @tayyipcanbay
+/app/auth.py            @tayyipcanbay
+/app/oauth.py           @tayyipcanbay
+/app/mcp_server.py      @tayyipcanbay
+/plugins/               @tayyipcanbay
+/.github/               @tayyipcanbay

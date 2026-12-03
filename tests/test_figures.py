@@ -1,7 +1,7 @@
 """Figures in notes (```tikz): drawing on save, the cache, limits, pruning, the SVG route, preview and Claude."""
 
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 import pytest
 import requests
@@ -13,7 +13,7 @@ from app.models import Figure, Note, NoteFigure, User
 from app.render import figure_blocks, figure_key, markdown
 from app.services import records as R
 from tests.conftest import call
-from tests.test_mcp import server, session_call, text, token_for, run  # noqa: F401  (server is a fixture)
+from tests.test_mcp import server, session_call, text, token_for, run  # noqa: F401, F811  (server is a fixture)
 
 SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="150" height="75"><path d="M0 0L10 10"/></svg>'
 PLOT = "\\begin{tikzpicture}\\draw (0,0) -- (1,1);\\end{tikzpicture}"
@@ -333,7 +333,7 @@ def test_unreachable_renderer(monkeypatch):
 
 # ---------- Claude ----------
 
-def test_claude_gets_figure_problems_back(server, make_user, renderer):
+def test_claude_gets_figure_problems_back(server, make_user, renderer):  # noqa: F811
     base, flask_app = server
     token = token_for(flask_app, make_user())
     r, = run(lambda: session_call(base, token, [

@@ -1,0 +1,13 @@
+name: Idea
+description: Something that would make studying with Pomodoro better.
+labels: [idea]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What's hard today?
+    validations: {required: true}
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
