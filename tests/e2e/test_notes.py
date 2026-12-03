@@ -1,5 +1,8 @@
 """Notes as a student writes them: maths, a folded solution, the Write/Preview tabs, saving."""
 
+import pytest
+from playwright.sync_api import expect
+
 from tests.e2e.conftest import sign_in
 
 BODY = r"""## Rotations
@@ -61,3 +64,39 @@ def test_add_topics_one_after_another(page):
     page.wait_for_url("**/study/courses/*")
     text = page.text_content("main")
     assert all(t in text for t in ("Eigenvalues", "Gaussian elimination", "SVD")) and "3 topics" in text
+
+
+FIGURES = r"""```tikz The parabola $y = x^2$
+\begin{tikzpicture}
+\begin{axis}[axis lines=middle, domain=-2:2, samples=40]
+\addplot[blue, thick] {x^2};
+\end{axis}
+\end{tikzpicture}
+```
+
+```tikz Broken on purpose
+\begin{tikzpicture}
+\thiscommanddoesnotexist
+\end{tikzpicture}
+```
+"""
+
+
+def test_figures_draw_and_a_broken_one_says_why(page, renderer):
+    if renderer is None:
+        pytest.skip("figure renderer not installed (cd renderer && npm ci)")
+    sign_in(page)
+    page.goto("/notes/new")
+    page.fill("input[name=title]", "Figures")
+    page.fill("#body", FIGURES)
+    page.click("#tab-preview")
+    expect(page.locator("#preview")).to_contain_text("Drawing 2 figures")        # progress while TeX runs
+    expect(page.locator("#preview figure.tikz-figure img")).to_have_count(1, timeout=60_000)
+    expect(page.locator("#preview .figure-error")).to_contain_text("Undefined control sequence")
+    page.click("#tab-write")
+    page.click(".actions button[type=submit]")
+    page.wait_for_url("**/notes/*")
+    img = page.locator("figure.tikz-figure img")
+    expect(img).to_have_count(1)
+    assert img.evaluate("i => i.complete && i.naturalWidth > 0")                  # the SVG really loads under the CSP
+    expect(page.locator("figure.tikz-figure figcaption")).to_contain_text("The parabola")

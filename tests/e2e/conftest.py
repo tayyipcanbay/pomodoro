@@ -33,28 +33,51 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
+RENDERER = os.path.join(os.path.dirname(__file__), "..", "..", "renderer")
+
+
+def _wait(url: str, proc, what: str, seconds: int = 30):
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        try:
+            urllib.request.urlopen(url, timeout=1)
+            return
+        except OSError:
+            if proc.poll() is not None:
+                raise RuntimeError(f"{what} didn't start:\n" + proc.stdout.read().decode(errors="replace"))
+            time.sleep(0.2)
+    proc.kill()
+    raise RuntimeError(f"{what} didn't answer within {seconds} s")
+
+
 @pytest.fixture(scope="session")
-def server():
+def renderer():
+    """The figure renderer, if its packages are installed (cd renderer && npm ci); else None."""
+    if not os.path.isdir(os.path.join(RENDERER, "node_modules")):
+        yield None
+        return
+    port, token = _free_port(), "e2e-render-token-that-is-long-enough-123456"
+    proc = subprocess.Popen(["node", "server.js"], cwd=RENDERER, env={**os.environ, "PORT": str(port), "RENDER_TOKEN": token},
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    _wait(f"http://127.0.0.1:{port}/healthz", proc, "the figure renderer")
+    yield {"url": f"http://127.0.0.1:{port}", "token": token}
+    proc.terminate()
+    proc.wait(10)
+
+
+@pytest.fixture(scope="session")
+def server(renderer):
     port = _free_port()
     base = f"http://127.0.0.1:{port}"
     env = {**os.environ, "DATABASE_URL": TEST_DB, "PUBLIC_URL": base, "SECURE_COOKIES": "0", "DEV_LOGIN": "1",
            "GOOGLE_CLIENT_ID": "", "GOOGLE_CLIENT_SECRET": "", "PROXY_HOPS": "0",
            "SECRET_KEY": "e2e-secret-key-that-is-long-enough-1234567890", "ADMIN_EMAILS": "admin@example.com"}
     env.pop("FIGURE_RENDERER_URL", None)
+    if renderer:
+        env.update(FIGURE_RENDERER_URL=renderer["url"], FIGURE_RENDERER_TOKEN=renderer["token"])
     proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "--factory", "app.asgi:make_app", "--host", "127.0.0.1",
                              "--port", str(port)], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    deadline = time.time() + 30
-    while time.time() < deadline:
-        try:
-            urllib.request.urlopen(base + "/healthz", timeout=1)
-            break
-        except OSError:
-            if proc.poll() is not None:
-                raise RuntimeError("the app didn't start:\n" + proc.stdout.read().decode(errors="replace"))
-            time.sleep(0.2)
-    else:
-        proc.kill()
-        raise RuntimeError("the app didn't answer within 30 s")
+    _wait(base + "/healthz", proc, "the app")
     yield base
     proc.terminate()
     proc.wait(10)
