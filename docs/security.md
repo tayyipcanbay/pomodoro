@@ -31,25 +31,38 @@ Report problems privately: [SECURITY.md](../SECURITY.md).
 - New accounts need an invite code: 16 characters from a 31-letter alphabet (about 79 bits), single use (atomic
   update), expiring, stored only as a SHA-256 hash, 10 wrong tries per 15 minutes per account and per IP.
 - Session cookie: signed with `SECRET_KEY` (32+ characters, checked at start), `__Host-` prefix, `Secure`,
-  `HttpOnly`, `SameSite=Lax`, 30 days. A per-user `session_epoch` signs a user out everywhere when bumped.
+  `HttpOnly`, `SameSite=Lax`, 30 days. *Log out* ends the session in that browser; *Settings → Sign out on every
+  device* bumps the user's `session_epoch`, which invalidates every session cookie they have.
 - After sign-in, redirects go only to same-site paths (`safe_next` rejects `//host`, backslashes, control
   characters). Sign-in starts a fresh session (no session fixation).
 - **Dev sign-in** (`DEV_LOGIN=1`) signs in as any email without Google. The app refuses to start with it unless
-  `PUBLIC_URL` is `http://localhost`/`127.0.0.1` and `SECURE_COOKIES=0`, so it can't be on for a site others reach.
+  `PUBLIC_URL` is `http://localhost`/`127.0.0.1`, `SECURE_COOKIES=0` and `PROXY_HOPS=0`; the sign-in page then
+  answers only visitors from loopback or a private network (RFC 1918, IPv6 ULA/link-local), and with the Host check
+  below a DNS-rebinding page can't reach it either. Anyone on the same private network could still use it, so a dev
+  server must not run on a network you don't trust.
 
 ### The website
 
-- CSRF token on every form and every state-changing `/api` call (Flask-WTF).
-- Content-Security-Policy: `default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none';
-  base-uri 'none'; frame-ancestors 'none'` and `form-action 'self'`. No inline scripts or styles exist.
+- Only requests for `PUBLIC_URL`'s host (plus `ALLOWED_HOSTS`) are answered; any other `Host` gets 400, which stops
+  DNS rebinding and Host header tricks. `/mcp` checks Host and Origin itself.
+- CSRF token on every form and every state-changing `/api` call (Flask-WTF). No GET request changes anything.
+- Content-Security-Policy: `default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self';
+  object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'` (the OAuth consent page also
+  allows its form to go back to the app being connected). No inline scripts or styles exist.
   Also `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: same-origin`, HSTS on https,
   `Cache-Control: no-store` on private pages.
 - Notes: Markdown is rendered on the server with raw HTML escaped, every formula converted and sanitized on its
   own, `javascript:` and other unsafe link schemes refused, and the whole result passed through an allow-list
-  sanitizer (nh3). Very large or numerous formulas fall back to plain code, so one note can't tie up the server.
+  sanitizer (nh3).
+- Rendering has limits, so one note can't tie up or fill up the server: at most 3,000 formulas of up to 5,000
+  characters are converted (the rest stay plain text); code is highlighted only for a fixed list of languages,
+  in blocks up to 6 KB with lines up to 300 characters and 30 KB per note (some highlighters are quadratic: the
+  tests time every allowed language on hostile input); rendered notes are cached within a fixed total size.
 - Figures are shown only through `<img>` (where SVG can't run scripts) and served with
   `Content-Security-Policy: default-src 'none'; sandbox`.
-- Request bodies are limited to 1 MB; each user's note storage is limited by plan.
+- Request bodies are limited to 1 MB on the website (the MCP SDK allows 4 MB on `/mcp`). Each account's storage
+  is limited by plan: everything the user stores counts (every row of every table they own); notes and log
+  entries are checked exactly, other writes are refused once the account is full. The timer itself always works.
 
 ### Data isolation (`app/models.py`, `app/services/`)
 
@@ -86,20 +99,26 @@ Report problems privately: [SECURITY.md](../SECURITY.md).
 
 ### Figure renderer (`renderer/`)
 
-- Only the web app may call it: a shared token, compared in constant time; without it every request is 401.
+- Only the web app may call it: a shared token, compared in constant time; `POST /render` without it is 401
+  (only `/healthz` answers without the token).
 - TeX runs as WebAssembly in a separate worker process with an in-memory file system and no network. A figure
   has 20 s; then the worker is killed. One figure at a time per instance, a short queue, then "busy".
 - Input limited to 20,000 characters and 100 KB per request. The SVG output is rebuilt with an allow-list:
   no scripts, no event handlers, no links, no embedded HTML; text is turned into outlines.
-- The web app stores each figure once by a hash of its source, caches TeX errors so a broken figure isn't
-  rendered again and again, and limits new figures per user per day.
+- The web app stores each figure once by a hash of its source and caches TeX errors, so a broken figure isn't
+  rendered again and again (a renderer that is down is not cached). It draws for one user at a time per server
+  process and limits new figures per user per day; it gives its database connection back while TeX runs, so slow
+  figures can't starve other requests.
 
 ### Secrets and configuration
 
-- Nothing secret is in the repository. `.env`, `env.yaml` and key files are git-ignored; `scripts/check_secrets.py`
-  and gitleaks (whole history, in CI) look for anything that slips through.
-- Every setting has a safe default or the app refuses to start: missing secrets, a short `SECRET_KEY`, http with
-  secure cookies, dev sign-in on a non-local address, an out-of-range `PROXY_HOPS`.
+- Nothing secret is in the repository or its history. `.env`, `env.yaml` and key files are git-ignored;
+  `scripts/check_secrets.py` and gitleaks (whole history, in CI) look for anything that slips through.
+  `make` hands `.env` only to the tasks that run the app (`dev`, `migrate`, `renderer`, `seed`), not to tests or scanners.
+- The app refuses to start with missing secrets, a short `SECRET_KEY`, http with secure cookies, dev sign-in on a
+  non-local address or behind a proxy, or an out-of-range `PROXY_HOPS`. The local example settings (`make env`)
+  turn on dev sign-in, so they are for your own computer only: see [self-hosting](self-hosting.md#on-a-server)
+  for a server.
 - The tests refuse to run against a database whose name doesn't contain `test`, because they drop every table.
 
 ### Supply chain and CI
@@ -108,18 +127,20 @@ Report problems privately: [SECURITY.md](../SECURITY.md).
   with `--require-hashes`. The renderer uses `npm ci` (integrity hashes) with install scripts disabled.
 - Docker images run as a non-root user with read-only code; Compose also runs them read-only with no capabilities.
 - GitHub Actions are pinned to commit SHAs, workflows default to read-only permissions, checkouts don't keep
-  credentials, and deploys use Workload Identity Federation limited to this repository (no stored keys).
+  credentials, and deploys use Workload Identity Federation (no stored keys), bound to this repository and to
+  `main` or release tags, with one deploy account per environment ([deploy-gcp.md](deploy-gcp.md#4-deploys-from-github-once)).
 - CI runs CodeQL (Python, JavaScript, Actions), bandit, pip-audit, npm audit, gitleaks, dependency review on
   pull requests, and OpenSSF Scorecard; Dependabot proposes updates weekly.
 
 ## Known limits
 
-- **Rate limits are per process.** Invite-code tries and OAuth client registrations are counted in memory, so
-  several instances each allow their own share. Fine for one or two instances; behind many, add limits at your
-  proxy or load balancer.
+- **Rate limits are per process.** Invite-code tries, OAuth client registrations and "one figure drawing per user"
+  are counted in memory, so several instances each allow their own share (the daily figure limit can then be
+  exceeded by up to one batch per instance). Fine for one or two instances; behind many, add limits at your
+  proxy or load balancer. IPv6 visitors are counted per /64.
 - **Client registration can be filled up.** Anyone may register OAuth clients (that is how Claude connects), up
-  to 20 per IP per hour and 2,000 in total; unused ones are removed after a day. A large botnet could keep the
-  table full and block new connections for a while. Existing connections keep working.
+  to 20 per IP (IPv6: per /64) per hour and 2,000 in total; unused ones are removed after a day. Someone with many
+  addresses could keep the table full and block new connections for a while. Existing connections keep working.
 - **Figures are shared by content.** A figure is stored once and served to any signed-in user who asks for its
   hash. The hash is of the figure's full source, so this only confirms that someone drew a figure you already
   have the exact source of.
@@ -128,4 +149,6 @@ Report problems privately: [SECURITY.md](../SECURITY.md).
 - **Claude reads what users give it.** A note or document with hidden instructions could try to steer Claude.
   The connector limits the damage to the user's own Pomodoro data, and deleting asks the user, but Claude's
   own judgement and the user's review remain part of the defence.
+- **Refresh token reuse** is detected for the token just before the current one; an older stolen refresh token
+  simply fails without revoking the connection.
 - **Docker base images** are pinned by tag, not digest; Dependabot keeps them current.

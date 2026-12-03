@@ -46,8 +46,8 @@ def text_bytes(db: DB, user: User) -> int:
         if "user_id" not in table.c or table.name in _NOT_CONTENT:
             continue
         # Table names come from our own models, never from input.
-        total += db.execute(text(f"SELECT coalesce(sum(octet_length(t::text)), 0) FROM {table.name} t "  # noqa: S608  # nosec B608
-                                 "WHERE t.user_id = :uid"), {"uid": user.id}).scalar_one()
+        query = f"SELECT coalesce(sum(octet_length(t::text)), 0) FROM {table.name} t WHERE t.user_id = :uid"  # noqa: S608  # nosec B608
+        total += db.execute(text(query), {"uid": user.id}).scalar_one()
     return int(total)
 
 

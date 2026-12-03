@@ -40,8 +40,9 @@ jobs:
       id-token: write          # to swap GitHub's OIDC token for short-lived Google credentials
     env:
       # Per environment (Settings → Environments → staging / production → Variables):
-      #   APP_SERVICE, RENDERER_SERVICE (Cloud Run service names), PUBLIC_URL (to check the deploy)
-      # Per repository: GCP_PROJECT_ID, GCP_REGION, GCP_WIF_PROVIDER, GCP_DEPLOY_SA
+      #   GCP_DEPLOY_SA (one deploy account per environment), APP_SERVICE, RENDERER_SERVICE, PUBLIC_URL
+      # Per repository: GCP_PROJECT_ID, GCP_REGION, GCP_WIF_PROVIDER
+      # Google only gives the production account to runs for release tags (docs/deploy-gcp.md, step 4).
       REGION: ${{ vars.GCP_REGION }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

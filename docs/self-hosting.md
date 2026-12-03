@@ -37,6 +37,7 @@ set up Google sign-in).
    build from the repository).
 3. **Settings:** give the app container the settings below as environment variables. Keep `SECRET_KEY`,
    `GOOGLE_CLIENT_SECRET`, `DATABASE_URL` and `FIGURE_RENDERER_TOKEN` in your host's secret store, not in files.
+   Don't reuse the local `.env` from `make env`: it turns on dev sign-in.
 4. **https in front:** the app expects https (`PUBLIC_URL=https://…`, secure cookies). Put it behind your host's
    https front end or a reverse proxy, and set `PROXY_HOPS` to the number of proxies in front of it.
 5. Open the site, sign in with an `ADMIN_EMAILS` account, and create invites under `/admin/invites`.
