@@ -61,7 +61,9 @@ function replaceWorker() {
   startWorker();
 }
 
-const BROKEN = { ok: false, kind: "crash", error: "The renderer isn't working right now. Try again later." };
+// "unavailable", not "crash": this is about the renderer, not the figure, so the app must not store it as the
+// figure's result (it would then never be drawn, for anyone using the same source).
+const BROKEN = { ok: false, kind: "unavailable", error: "The renderer isn't working right now. Try again later." };
 
 function finish(result) {
   const job = current;

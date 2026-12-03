@@ -11,7 +11,7 @@ from app.models import Note, User
 from app.render import markdown
 from app.services import records as R
 from tests.test_auth import join, make_invite
-from tests.conftest import sign_in
+from tests.conftest import call, sign_in
 
 
 def form_csrf(c, path):
@@ -285,3 +285,19 @@ def test_render_cache_is_bounded_by_size():
         markdown(f"small {i} " + "word " * 2_000)
     assert render._cache_size <= render.CACHE_TOTAL
     assert all(len(k) + len(v) <= render.CACHE_ENTRY for k, v in render._cache.items())
+
+
+def test_storage_counts_everything_and_stops_new_content_when_full(make_user, monkeypatch):
+    """Papers, courses and session notes used to be unlimited; only notes and log entries counted."""
+    from app.services.common import Invalid
+    c = make_user()
+    with SessionLocal() as s:
+        u = s.get(User, c.uid)
+        before = plans.text_bytes(s, u)
+        R.save(s, u, "paper", [R.KINDS["paper"].schema(title="Big", summary="x" * 40_000)])
+        assert plans.text_bytes(s, u) >= before + 40_000                      # papers count now
+        monkeypatch.setitem(plans.PLANS, "basic", plans.Plan("basic", "Basic", text_mb=0, files_mb=0))
+        with pytest.raises(Invalid, match="Storage is full"):
+            R.save(s, u, "course", [R.CourseIn(name="One more")])
+    r = call(c, "POST", "/api/sessions", json={"title": "Over the limit"})
+    assert r.status_code == 400 and "Storage is full" in r.get_json()["error"]

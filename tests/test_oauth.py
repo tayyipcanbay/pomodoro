@@ -261,3 +261,20 @@ def test_connected_apps_list_and_revoke(client, make_user):
     a.post(f"/settings/connections/{gid}/revoke", data={"csrf_token": a.csrf})
     assert oauth.verify_access_token(t["access_token"]) is None
     assert refresh(client, cid, t["refresh_token"]).get_json()["error"] == "invalid_grant"
+
+
+def test_an_app_that_also_registered_a_loopback_address_is_not_listed_as_claude(make_user):
+    from app.models import OAuthClient, User
+    u = make_user("label@uni.de")
+    with SessionLocal() as db:
+        db.add_all([OAuthClient(id="pc_mixed", name="Claude", redirect_uris=[CB, "http://127.0.0.1:9999/callback"]),
+                    OAuthClient(id="pc_claude", name="x", redirect_uris=[CB])])
+        db.commit()
+        now = datetime.now(timezone.utc)
+        for cid in ("pc_mixed", "pc_claude"):
+            db.add(OAuthGrant(user_id=u.uid, client_id=cid, resource="http://localhost/mcp",
+                              access_hash=secrets.token_hex(32), access_expires_at=now + timedelta(hours=1),
+                              refresh_hash=secrets.token_hex(32), refresh_expires_at=now + timedelta(days=1)))
+        db.commit()
+        names = sorted(c["name"] for c in oauth.connections(db, db.get(User, u.uid)))
+    assert names == ["App on your computer (Claude)", "Claude"]

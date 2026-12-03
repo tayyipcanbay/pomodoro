@@ -1,5 +1,6 @@
 """Figures in notes (```tikz): drawing on save, the cache, limits, pruning, the SVG route, preview and Claude."""
 
+import time
 import re
 from datetime import timedelta
 
@@ -341,3 +342,76 @@ def test_claude_gets_figure_problems_back(server, make_user, renderer):  # noqa:
     [saved] = text(r)
     assert saved["figures"]["drawn"] == 1
     assert saved["figures"]["problems"][0].startswith("Figure 2: Undefined control sequence")
+
+
+# ---------- a slow renderer can't take the site down ----------
+
+def _slow_renderer(delay):
+    import json as _json
+    import threading as _t
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class Slow(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            time.sleep(delay)
+            body = _json.dumps({"ok": False, "kind": "timeout", "error": "took too long"}).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Slow)
+    _t.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def _client_like(c):
+    other = c.application.test_client()
+    other.set_cookie("pomodoro", c.get_cookie("pomodoro").value)
+    other.csrf = c.csrf
+    return other
+
+
+def test_drawing_doesnt_hold_database_connections(make_user, monkeypatch):
+    """Five saves waiting on TeX used to hold all five pooled connections; everyone else's pages then waited."""
+    import threading as _t
+    srv = _slow_renderer(3)
+    monkeypatch.setenv("FIGURE_RENDERER_URL", f"http://127.0.0.1:{srv.server_port}")
+    monkeypatch.setenv("FIGURE_RENDERER_TOKEN", "x" * 40)
+    users = [make_user(f"slow{i}@uni.de") for i in range(5)]
+    victim = make_user("victim@uni.de")
+    threads = [_t.Thread(target=lambda c=c, i=i: call(_client_like(c), "POST", "/api/notes/preview",
+                                                       json={"body": f"```tikz\n\\draw (0,0) -- ({i},1);\n```"}))
+               for i, c in enumerate(users)]
+    [t.start() for t in threads]
+    time.sleep(0.8)
+    t0 = time.time()
+    assert victim.get("/api/changes").status_code == 200
+    waited = time.time() - t0
+    [t.join() for t in threads]
+    srv.shutdown()
+    assert waited < 1.5, f"another user's request waited {waited:.1f} s"
+
+
+def test_one_drawing_per_user_at_a_time(make_user, monkeypatch):
+    import threading as _t
+    srv = _slow_renderer(2)
+    monkeypatch.setenv("FIGURE_RENDERER_URL", f"http://127.0.0.1:{srv.server_port}")
+    monkeypatch.setenv("FIGURE_RENDERER_TOKEN", "x" * 40)
+    c = make_user()
+    answers = []
+
+    def preview(i):
+        r = call(_client_like(c), "POST", "/api/notes/preview", json={"body": f"```tikz\n\\draw (0,0) -- ({i},2);\n```"})
+        answers.append(r.get_json()["figures"]["problems"])
+
+    threads = [_t.Thread(target=preview, args=(i,)) for i in range(4)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    srv.shutdown()
+    busy = [p for p in answers if any("still being drawn" in x for x in p)]
+    assert len(busy) >= 2 and len(answers) == 4          # parallel saves don't each draw (and count) separately

@@ -425,6 +425,8 @@ def save(db: DB, user: User, kind: str, items: list[Item]) -> list[dict]:
     def work():
         from app import plans                          # here, to keep imports one-way
         tracked = kind in TEXT_HEAVY
+        if not tracked:
+            plans.ensure_room(db, user)
         before = plans.text_bytes(db, user) if tracked else 0
         out = [_save_one(db, user, spec, it) for it in items]
         if tracked:

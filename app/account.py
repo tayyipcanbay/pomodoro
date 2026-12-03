@@ -43,6 +43,18 @@ def export():
                     headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
+@bp.post("/settings/sign-out-everywhere")
+@login_required
+def sign_out_everywhere():
+    """Every session cookie carries the user's session_epoch; bumping it makes all of them invalid at once
+    (a lost laptop, a shared computer). Logging out only ends this browser's session."""
+    db = get_db()
+    g.user.session_epoch = (g.user.session_epoch or 0) + 1
+    db.commit()
+    session.clear()
+    return redirect(url_for("auth.login", error="signed_out"))
+
+
 @bp.route("/settings/delete", methods=["GET", "POST"])
 @login_required
 def delete_account():

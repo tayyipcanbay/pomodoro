@@ -27,7 +27,7 @@ from urllib.parse import urlencode, urlsplit
 from flask import Blueprint, current_app, g, jsonify, redirect, render_template, request, url_for
 from sqlalchemy import delete, exists, func, select, update
 
-from app.auth import Limiter, login_required
+from app.auth import Limiter, client_key, login_required
 from app.db import SessionLocal, get_db
 from app.models import OAuthClient, OAuthCode, OAuthGrant, User
 
@@ -136,7 +136,7 @@ def metadata():
 
 @bp.post("/oauth/register")
 def register():
-    ip = request.remote_addr or "?"
+    ip = client_key()
     if register_limiter.blocked(ip):
         return _oauth_error("temporarily_unavailable", "Too many registrations. Try again later.", 429)
     register_limiter.hit(ip)
@@ -348,7 +348,9 @@ def connections(db, user: User) -> list[dict]:
     rows = db.execute(select(OAuthGrant, OAuthClient.name, OAuthClient.redirect_uris)
                       .join(OAuthClient, OAuthClient.id == OAuthGrant.client_id)
                       .where(OAuthGrant.user_id == user.id).order_by(OAuthGrant.created_at.desc())).all()
-    return [{"id": str(gr.id), "name": ("Claude" if any(u in CLAUDE_CALLBACKS for u in uris) else
+    # "Claude" only if every return address the app registered is Claude's: an app that also registered a loopback
+    # address may have been authorized through that one, and must not pass for Claude in this list.
+    return [{"id": str(gr.id), "name": ("Claude" if uris and all(u in CLAUDE_CALLBACKS for u in uris) else
                                          "App on your computer" + (f" ({name})" if name else "")),
              "created_at": gr.created_at, "last_used_at": gr.last_used_at} for gr, name, uris in rows]
 

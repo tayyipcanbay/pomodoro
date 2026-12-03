@@ -116,6 +116,12 @@ def create_app(overrides: dict | None = None) -> Flask:
     app.register_blueprint(admin.bp)
     app.register_blueprint(api.bp)
 
+    @app.before_request
+    def check_host():
+        # Flask checks TRUSTED_HOSTS only when something reads request.host; read it for every request, so a
+        # request naming another host (DNS rebinding, Host header tricks) always gets 400.
+        _ = request.host
+
     @app.after_request
     def security_headers(resp):
         # The OAuth consent form redirects back to the app (e.g. claude.ai), so that one page allows its origin.

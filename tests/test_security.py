@@ -1,4 +1,5 @@
 """Attacks a logged-in (but not admin) friend could try. Each must fail."""
+import re
 import pytest
 from sqlalchemy import select
 
@@ -62,3 +63,36 @@ def test_maths_per_note_is_capped():
 def test_pages_are_isolated_from_other_windows(me):
     r = me.get("/")
     assert r.headers.get("Cross-Origin-Opener-Policy") == "same-origin" and r.headers.get("X-Frame-Options") == "DENY"
+
+
+def test_sign_out_on_every_device(make_user):
+    from app.db import SessionLocal
+    from app.models import User
+    laptop = make_user("roam@uni.de")
+    phone = laptop.application.test_client()
+    phone.set_cookie("pomodoro", laptop.get_cookie("pomodoro").value)       # the same account in another browser
+    assert phone.get("/settings").status_code == 200
+    page = laptop.get("/settings").get_data(as_text=True)
+    token = re.search(r'name="csrf_token" value="([^"]+)"', page).group(1)
+    r = laptop.post("/settings/sign-out-everywhere", data={"csrf_token": token})
+    assert r.status_code == 302 and "signed_out" in r.headers["Location"]
+    assert phone.get("/settings").status_code == 302 and laptop.get("/settings").status_code == 302
+    with SessionLocal() as s:
+        assert s.query(User).filter_by(email="roam@uni.de").one().session_epoch == 1
+
+
+def test_rate_limits_count_an_ipv6_network_as_one_visitor(app):
+    from app.auth import client_key
+    with app.test_request_context(environ_base={"REMOTE_ADDR": "2001:db8:1:2:aaaa::1"}):
+        a = client_key()
+    with app.test_request_context(environ_base={"REMOTE_ADDR": "2001:db8:1:2:ffff::9"}):
+        b = client_key()
+    with app.test_request_context(environ_base={"REMOTE_ADDR": "203.0.113.7"}):
+        assert client_key() == "203.0.113.7"
+    assert a == b == "2001:db8:1:2::/64"
+
+
+def test_every_page_refuses_other_host_names(client):
+    """Including pages that never build an absolute URL themselves (Flask only checks Host when it's read)."""
+    for path in ("/", "/login", "/healthz", "/static/app.css", "/guide"):
+        assert client.get(path, headers={"Host": "evil.example"}).status_code == 400, path

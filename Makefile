@@ -1,11 +1,14 @@
 # Pomodoro: common tasks. `make help` lists them. Needs Python 3.12+, Node 20+, and Docker for `make db`
 # (or any PostgreSQL 14+ that DATABASE_URL in .env points at).
 
-# Settings for `make dev`, `make migrate` and `make renderer` come from .env (create it with `make env`).
-# Plain KEY=value lines; a value can't contain # or $ here (quote-free, as `make env` writes them).
+# Settings for `make dev`, `migrate`, `renderer` and `seed` come from .env (create it with `make env`), and only
+# those tasks see them: tests and scanners never get your secrets. Plain KEY=value lines; a value can't contain
+# # or $ here (`make env` writes them that way).
+RUN_TASKS := dev migrate renderer seed
 ifneq (,$(wildcard .env))
 include .env
-export
+ENV_NAMES := $(shell sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' .env)
+$(foreach v,$(ENV_NAMES),$(eval $(RUN_TASKS): export $(v) := $$($(v))))
 endif
 
 PYTHON ?= python3

@@ -38,8 +38,14 @@
       <form method="post" action="{{ url_for('oauth.revoke', cid=c.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-quiet" type="submit">Disconnect</button></form></li>
   {% else %}<li class="empty">Nothing connected yet.</li>{% endfor %}</ul>
   <h3 class="storage-h">Storage</h3>
-  <p class="tight">{{ usage.text_used_label }} of {{ usage.text_limit_mb }} MB of notes used, {{ usage.plan_label }} plan.</p>
+  <p class="tight">{{ usage.text_used_label }} of {{ usage.text_limit_mb }} MB used, {{ usage.plan_label }} plan.</p>
   <div class="bar storage" role="img" aria-label="{{ usage.text_used_pct }}% used"><span class="done" data-w="{{ usage.text_used_pct }}"></span></div>
+  <h3 class="storage-h">Signed-in devices</h3>
+  <form method="post" action="{{ url_for('account.sign_out_everywhere') }}" class="tight">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="link" type="submit">Sign out on every device</button>
+    <span class="meta">, this one too. Claude's access stays until you disconnect it above.</span>
+  </form>
   <h3 class="storage-h">Your data</h3>
   <p class="tight"><a href="{{ url_for('account.export') }}">Download all my data</a> (one JSON file)</p>
   <p class="tight"><a class="delete-link" href="{{ url_for('account.delete_account') }}">Delete my account</a></p>

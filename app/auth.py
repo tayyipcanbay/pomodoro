@@ -33,6 +33,7 @@ ERRORS = {
     "unverified": "Your Google account's email isn't verified.",
     "expired": "That took too long. Please sign in again.",
     "deleted": "Your account and all its data are deleted.",
+    "signed_out": "You're signed out on every device.",
 }
 
 
@@ -111,6 +112,21 @@ def _sign_in(user: User):
 
 
 # ---------- invite attempt limit (per instance; enough with 1-2 instances) ----------
+
+def client_key() -> str:
+    """The visitor's address for rate limits. IPv6 by its /64: one connection usually has a whole /64, so
+    counting single addresses would let one machine look like billions of visitors."""
+    addr = request.remote_addr or "?"
+    try:
+        ip = ipaddress.ip_address(addr)
+    except ValueError:
+        return addr
+    if ip.version == 6:
+        if ip.ipv4_mapped is not None:
+            return str(ip.ipv4_mapped)
+        return str(ipaddress.ip_network(f"{ip}/64", strict=False))
+    return str(ip)
+
 
 class Limiter:
     def __init__(self, limit: int, window: int):
@@ -255,7 +271,7 @@ def join():
 
     error, status = None, 200
     if request.method == "POST":
-        keys = ("sub:" + pending["sub"], "ip:" + (request.remote_addr or "?"))
+        keys = ("sub:" + pending["sub"], "ip:" + client_key())
         if any(join_limiter.blocked(k) for k in keys):
             return render_template("join.html", email=pending["email"],
                                    error="Too many tries. Wait 15 minutes."), 429

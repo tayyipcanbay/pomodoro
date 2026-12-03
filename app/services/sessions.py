@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session as DB
 
+from app import plans
 from app.models import Course, Goal, Interval, LogEntry, LogTopic, Project, Session, SessionTopic, Topic, User
 from app.services.common import Invalid, iso, now, owned, owned_id_or_none, today, tz
 
@@ -181,6 +182,7 @@ def get(db: DB, user: User, session_id) -> dict:
 # ---------- writing ----------
 
 def create(db: DB, user: User, data: SessionIn, source: str = "web") -> dict:
+    plans.ensure_room(db, user)                   # storage limit (app/plans.py)
     if data.course_id and data.project_id:
         raise Invalid("A session belongs to a course or a project, not both.")
     day = data.planned_on or today(user)
@@ -207,6 +209,8 @@ def create(db: DB, user: User, data: SessionIn, source: str = "web") -> dict:
 
 
 def update(db: DB, user: User, session_id, patch: SessionPatch) -> dict:
+    if patch.model_fields_set & {"notes", "title"}:                 # the timer's own updates always go through
+        plans.ensure_room(db, user)
     s = owned(db, Session, user, session_id)
     fields = patch.model_dump(exclude_unset=True)
     for key in ("title", "planned_on", "notes", "focus_min", "break_min", "position", "open_ended"):
@@ -283,6 +287,7 @@ def reorder(db: DB, user: User, day: date, ids: list) -> dict:
 
 def save_form(db: DB, user: User, session_id, data: SessionEdit) -> dict:
     """Create (session_id None) or update a session with its goals in one transaction."""
+    plans.ensure_room(db, user)                   # storage limit (app/plans.py)
     if data.course_id and data.project_id:
         raise Invalid("A session belongs to a course or a project, not both.")
     try:
@@ -364,6 +369,7 @@ def remove(db: DB, user: User, session_id) -> None:
 
 
 def add_goal(db: DB, user: User, session_id, data: GoalIn) -> dict:
+    plans.ensure_room(db, user)                   # storage limit (app/plans.py)
     s = owned(db, Session, user, session_id)
     count = db.scalar(select(func.count()).select_from(Goal).where(Goal.user_id == user.id, Goal.session_id == s.id))
     if count >= MAX_GOALS:

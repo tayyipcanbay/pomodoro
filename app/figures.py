@@ -12,6 +12,7 @@ Without a renderer URL, notes still save; their figures show as "not drawn yet".
 
 import logging
 import os
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
@@ -100,32 +101,35 @@ def ensure(db: DB, user: User, text: str | None, note_id=None) -> dict | None:
     if missing and not (url and token):
         problems.append("Figures can't be drawn yet: the figure renderer isn't set up on this server.")
         missing = []
+    lock = None
     if missing:
-        since = datetime.now(timezone.utc) - timedelta(days=1)
-        used = db.scalar(select(func.count()).select_from(Figure)
-                         .where(Figure.created_by == user.id, Figure.created_at >= since)) or 0
-        allowed = max(0, limit - used)
-        if len(missing) > allowed:
-            problems.append(f"Daily limit reached ({limit} new figures a day): {len(missing) - allowed} figure(s) "
-                            "will be drawn when the note is saved again tomorrow.")
-            missing = missing[:allowed]
-    if missing:
-        with ThreadPoolExecutor(max_workers=min(PARALLEL, len(missing))) as pool:
-            results = list(pool.map(lambda k: _call_renderer(url, token, sources[k]), missing))
-        transient = 0
-        for k, res in zip(missing, results):
-            if res["ok"]:
-                row = {"svg": res["svg"], "width": res["width"], "height": res["height"], "error": None}
-            elif res["kind"] in CACHED_KINDS:
-                row = {"svg": None, "width": None, "height": None, "error": res["error"]}
-            else:
-                transient += 1
-                continue
-            db.execute(insert(Figure).values(key=k, created_by=user.id, **row).on_conflict_do_nothing(index_elements=["key"]))
-            known[k] = row["error"]
-        if transient:
-            problems.append(f"{transient} figure(s) couldn't be drawn right now (the renderer is busy or down). "
-                            "Save the note again in a minute.")
+        # One drawing per user at a time (per server process): parallel saves can't multiply the daily limit or
+        # tie up the renderer. A second save while one draws reports "try again" instead of waiting.
+        lock = _user_lock(user.id)
+        if not lock.acquire(blocking=False):
+            lock = None
+            problems.append("Your other figures are still being drawn. Save the note again in a moment.")
+            missing = []
+    try:
+        if missing:
+            since = datetime.now(timezone.utc) - timedelta(days=1)
+            used = db.scalar(select(func.count()).select_from(Figure)
+                             .where(Figure.created_by == user.id, Figure.created_at >= since)) or 0
+            allowed = max(0, limit - used)
+            if len(missing) > allowed:
+                problems.append(f"Daily limit reached ({limit} new figures a day): {len(missing) - allowed} figure(s) "
+                                "will be drawn when the note is saved again tomorrow.")
+                missing = missing[:allowed]
+        if missing:
+            # Give the database connection back before waiting on TeX (up to a minute): five slow saves must not
+            # hold the whole connection pool while everyone else's pages wait.
+            db.commit()
+            with ThreadPoolExecutor(max_workers=min(PARALLEL, len(missing))) as pool:
+                results = list(pool.map(lambda k: _call_renderer(url, token, sources[k]), missing))
+            _store(db, user, missing, results, known, problems)
+    finally:
+        if lock is not None:
+            lock.release()
 
     for i, (src, _) in enumerate(blocks, 1):
         k = figure_key(src)
@@ -144,6 +148,35 @@ def ensure(db: DB, user: User, text: str | None, note_id=None) -> dict | None:
         return None
     drawn = sum(1 for src, _ in blocks if (k := figure_key(src)) in known and not known[k])
     return {"figures": len(blocks), "drawn": drawn, "problems": problems}
+
+
+def _store(db: DB, user: User, missing: list[str], results: list[dict], known: dict, problems: list[str]) -> None:
+    transient = 0
+    for k, res in zip(missing, results):
+        if res["ok"]:
+            row = {"svg": res["svg"], "width": res["width"], "height": res["height"], "error": None}
+        elif res["kind"] in CACHED_KINDS:
+            row = {"svg": None, "width": None, "height": None, "error": res["error"]}
+        else:
+            transient += 1
+            continue
+        db.execute(insert(Figure).values(key=k, created_by=user.id, **row).on_conflict_do_nothing(index_elements=["key"]))
+        known[k] = row["error"]
+    if transient:
+        problems.append(f"{transient} figure(s) couldn't be drawn right now (the renderer is busy or down). "
+                        "Save the note again in a minute.")
+
+
+_locks: dict = {}
+_locks_guard = threading.Lock()
+
+
+def _user_lock(user_id) -> threading.Lock:
+    with _locks_guard:
+        if len(_locks) > 10_000:                     # forget idle users' locks now and then
+            for k in [k for k, v in _locks.items() if not v.locked()]:
+                del _locks[k]
+        return _locks.setdefault(user_id, threading.Lock())
 
 
 def svg(db: DB, key: str) -> str | None:

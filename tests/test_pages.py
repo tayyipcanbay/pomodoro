@@ -1,4 +1,5 @@
 """Pages: login, ownership, curriculum maths, Markdown safety, settings."""
+import re
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -214,7 +215,7 @@ def test_getting_started_matches_what_it_checks(make_user):
 
 def test_storage_shows_small_amounts_in_kb(make_user):
     c = make_user()
-    assert "0 KB of 20 MB of notes used" in c.get("/settings").get_data(as_text=True)
+    assert re.search(r"\b\d KB of 20 MB used", c.get("/settings").get_data(as_text=True))
 
 
 def test_invite_page_has_no_sign_in_link(client):
