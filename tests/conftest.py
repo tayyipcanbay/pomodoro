@@ -27,11 +27,18 @@ from app.migrate import alembic_config  # noqa: E402
 from alembic import command  # noqa: E402
 
 
-@pytest.fixture(scope="session", autouse=True)
+@pytest.fixture(scope="session")
 def schema():
     cfg = alembic_config(TEST_DB)
     command.downgrade(cfg, "base")   # proves downgrade works
     command.upgrade(cfg, "head")
+
+
+@pytest.fixture(autouse=True)
+def _database(request):
+    """Every test gets a migrated test database, except those marked nodb (they run without PostgreSQL)."""
+    if request.node.get_closest_marker("nodb") is None:
+        request.getfixturevalue("schema")
 
 
 @pytest.fixture

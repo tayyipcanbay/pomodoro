@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.nodb
+
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = [p for p in ROOT.rglob("*.md") if not any(part in {".venv", "node_modules", ".git", ".pytest_cache"} for part in p.parts)]
 
