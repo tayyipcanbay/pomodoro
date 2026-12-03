@@ -52,6 +52,11 @@ def _config_from_env(env) -> dict:
         # Local development only: sign in with any email, no Google needed (see app/auth.py → dev_login).
         # Refused at startup unless the site runs on plain http://localhost.
         "DEV_LOGIN": _flag(env, "DEV_LOGIN"),
+        # Dev sign-in answers only visitors on this computer (loopback). 1 also lets private-network addresses in,
+        # which Docker needs: there the visitor shows up as the bridge gateway (172.17.0.1). compose.yaml sets it
+        # and publishes the port on 127.0.0.1 only. Never with a port open to other machines: Docker Desktop,
+        # rootless port forwarding and some load balancers make internet visitors look private too.
+        "DEV_LOGIN_PRIVATE_NETWORKS": _flag(env, "DEV_LOGIN_PRIVATE_NETWORKS"),
         # Reverse proxies in front of the app that set X-Forwarded-For/Proto: 1 on Cloud Run (its front end),
         # 0 when people reach uvicorn directly. Too high a number lets clients fake their IP for rate limits.
         "PROXY_HOPS": int(env.get("PROXY_HOPS", "1") or 0),
@@ -82,7 +87,7 @@ def create_app(overrides: dict | None = None) -> Flask:
     if not 0 <= app.config["PROXY_HOPS"] <= 5:
         raise RuntimeError("PROXY_HOPS must be between 0 and 5")
     if app.config["DEV_LOGIN"] and app.config["PROXY_HOPS"]:
-        # Dev sign-in also checks that the visitor is on this computer or its private network (auth.dev_login);
+        # Dev sign-in also checks that the visitor is on this computer (auth.dev_login);
         # behind a proxy that address would come from a header anyone can set.
         raise RuntimeError("DEV_LOGIN=1 needs PROXY_HOPS=0 (people reach the app directly, not through a proxy)")
     public_host = urlsplit(app.config["PUBLIC_URL"]).hostname or ""

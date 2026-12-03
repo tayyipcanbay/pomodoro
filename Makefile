@@ -2,14 +2,9 @@
 # (or any PostgreSQL 14+ that DATABASE_URL in .env points at).
 
 # Settings for `make dev`, `migrate`, `renderer` and `seed` come from .env (create it with `make env`), and only
-# those tasks see them: tests and scanners never get your secrets. Plain KEY=value lines; a value can't contain
-# # or $ here (`make env` writes them that way).
-RUN_TASKS := dev migrate renderer seed
-ifneq (,$(wildcard .env))
-include .env
-ENV_NAMES := $(shell sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' .env)
-$(foreach v,$(ENV_NAMES),$(eval $(RUN_TASKS): export $(v) := $$($(v))))
-endif
+# those commands get them, through scripts/with_env.py: tests, scanners and installs never see your secrets, and
+# make never prints them.
+WITH_ENV = $(PYTHON) $(CURDIR)/scripts/with_env.py $(CURDIR)/.env --
 
 PYTHON ?= python3
 VENV   ?= .venv
@@ -52,16 +47,16 @@ db-stop:  ## Stop the Docker database (data is kept)
 # ---------- run ----------
 
 migrate: $(BIN)/activate  ## Update the database schema
-	$(BIN)/python -m app.migrate
+	$(WITH_ENV) $(BIN)/python -m app.migrate
 
 dev: $(BIN)/activate migrate  ## Run the site on http://localhost:8080 (reloads on changes)
-	$(BIN)/uvicorn --factory app.asgi:make_app --port 8080 --reload
+	$(WITH_ENV) $(BIN)/uvicorn --factory app.asgi:make_app --port 8080 --reload
 
 renderer: renderer/node_modules  ## Run the figure renderer on :8099 (reads RENDER_TOKEN from .env)
-	cd renderer && PORT=8099 node server.js
+	cd renderer && PORT=8099 $(WITH_ENV) node server.js
 
 seed: $(BIN)/activate  ## Fill an account with demo data:  make seed EMAIL=you@example.com
-	$(BIN)/python scripts/seed_demo.py $(EMAIL)
+	$(WITH_ENV) $(BIN)/python scripts/seed_demo.py $(EMAIL)
 
 # ---------- check ----------
 

@@ -19,6 +19,7 @@ saved or previewed, never while a page is shown.
 import hashlib
 import re
 import threading
+import time
 import xml.etree.ElementTree as ET
 from collections import OrderedDict
 from html import escape, unescape
@@ -150,30 +151,40 @@ def _space_operators(raw: str, display: bool = False) -> str:
 
 # Code highlighting (Pygments). Some lexers take quadratic time on odd input (a 20 KB block of spaces in one of
 # them takes 40 s), so: only these languages, only blocks and lines up to a size, and only so much code per note.
-# Everything else is shown as plain code. tests/test_notes.py times every language here on hostile input.
+# Everything else is shown as plain code. tests/test_notes.py times every language here on hostile input,
+# including many short lines (C# is left out: its lexer is quadratic in the number of lines).
 HIGHLIGHT = frozenset("""
 python py python3 c cpp c++ java javascript js typescript ts rust rs go golang sql bash sh shell zsh console json
-yaml yml toml latex tex matlab octave r julia haskell hs kotlin csharp cs scala html css xml diff ocaml fortran
+yaml yml toml latex tex matlab octave r julia haskell hs kotlin scala html css xml diff ocaml fortran
 lisp scheme racket prolog lua php ruby rb swift dart elixir erlang zig coq lean verilog vhdl nasm cmake dockerfile
 ini graphql stan mathematica wolfram powershell make makefile
 """.split())
 MAX_HIGHLIGHT_BLOCK, MAX_HIGHLIGHT_LINE, MAX_HIGHLIGHT_NOTE = 6000, 300, 30_000
+MAX_HIGHLIGHT_LINES, MAX_HIGHLIGHT_NOTE_LINES = 300, 2000
+HIGHLIGHT_SECONDS = 1.0                              # per note; later blocks are shown plain
 
 
 def _code(code: str, lang: str, _attrs) -> str:
     lang = (lang or "").strip().split()[0].lower() if lang else ""
     if lang not in HIGHLIGHT:
         return ""                                    # markdown-it escapes it as plain code
-    used = getattr(_count, "code", 0)
+    used, used_lines = getattr(_count, "code", 0), getattr(_count, "lines", 0)
+    lines = code.rstrip("\n").split("\n")
     if (len(code) > MAX_HIGHLIGHT_BLOCK or used + len(code) > MAX_HIGHLIGHT_NOTE
-            or any(len(line) > MAX_HIGHLIGHT_LINE for line in code.split("\n"))):
+            or len(lines) > MAX_HIGHLIGHT_LINES or used_lines + len(lines) > MAX_HIGHLIGHT_NOTE_LINES
+            or any(len(line) > MAX_HIGHLIGHT_LINE for line in lines)
+            or getattr(_count, "seconds", 0.0) > HIGHLIGHT_SECONDS):
         return ""
-    _count.code = used + len(code)
+    _count.code, _count.lines = used + len(code), used_lines + len(lines)
     try:
         lexer = get_lexer_by_name(lang, stripall=False)
     except ClassNotFound:
         return ""
-    return highlight(code, lexer, _fmt)
+    started = time.perf_counter()
+    try:
+        return highlight(code, lexer, _fmt)
+    finally:
+        _count.seconds = getattr(_count, "seconds", 0.0) + time.perf_counter() - started
 
 
 def _callout(name: str):
@@ -296,7 +307,8 @@ _md = _build()
 
 
 def _render_uncached(text: str) -> str:
-    _count.n = _count.code = 0
+    _count.n = _count.code = _count.lines = 0
+    _count.seconds = 0.0
     html = _md.render(text)
     return nh3.clean(html, tags=HTML_TAGS | MATH_TAGS, attributes=ATTRS, url_schemes={"http", "https", "mailto"},
                      strip_comments=True, link_rel="noopener noreferrer",

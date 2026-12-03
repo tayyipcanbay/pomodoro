@@ -21,7 +21,14 @@ gcloud projects create <project-id>            # or use an existing project
 gcloud config set project <project-id>
 gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
   secretmanager.googleapis.com iamcredentials.googleapis.com sts.googleapis.com
+# One image repository per environment, so staging's deploy account can't write production's images:
+for env in staging production; do
+  gcloud artifacts repositories create pomodoro-$env --repository-format docker --location europe-west1
+done
 ```
+
+Cloud Build is used only by your own first `gcloud run deploy --source` in step 3; GitHub builds the images
+itself afterwards.
 
 Link a billing account, then **Billing → Budgets & alerts**: a budget with an alert (and a spending cap if your
 account offers one). Pomodoro scales to zero, so a small instance costs little, but set the cap first.
@@ -82,48 +89,47 @@ Add `https://<PUBLIC_URL host>/auth/google/callback` to the Google OAuth client 
 ## 4. Deploys from GitHub (once)
 
 GitHub Actions deploys with **Workload Identity Federation**: GitHub's short-lived OIDC token is exchanged for
-Google credentials, so no key is stored anywhere. Use one deploy account **per environment**, and bind each to
-the git refs that may deploy there, so a workflow on some other branch can't get production credentials even
-if someone with write access pushes one.
+Google credentials, so no key is stored anywhere. Use one deploy account **per environment**, and let only jobs
+running in that **GitHub environment** become it. GitHub puts the environment in the token's subject
+(`repo:<owner>/<repo>:environment:production`) and runs a `production` job only after its required reviewer
+approves, so a workflow that leaves out `environment:`, or a re-pushed tag, gets no production credentials.
 
 ```bash
 PROJECT=<project-id>; REGION=europe-west1; REPO=<github-user>/pomodoro; NUMBER=$(gcloud projects describe $PROJECT --format 'value(projectNumber)')
 gcloud iam workload-identity-pools create github --location global
 gcloud iam workload-identity-pools providers create-oidc github --location global --workload-identity-pool github \
   --issuer-uri https://token.actions.githubusercontent.com \
-  --attribute-mapping "google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref" \
-  --attribute-condition "assertion.repository == '$REPO' && (assertion.ref == 'refs/heads/main' || assertion.ref.startsWith('refs/tags/v'))"
+  --attribute-mapping "google.subject=assertion.sub,attribute.repository=assertion.repository" \
+  --attribute-condition "assertion.repository == '$REPO'"
 POOL=projects/$NUMBER/locations/global/workloadIdentityPools/github
 
-deployer () {   # deployer <env> <app service> <renderer service> <runtime account> <renderer runtime account> <git ref condition>
+deployer () {   # deployer <env> <app service> <renderer service> <runtime account> <renderer runtime account>
   SA=github-deploy-$1@$PROJECT.iam.gserviceaccount.com
   gcloud iam service-accounts create github-deploy-$1 --display-name "GitHub deploys ($1)"
-  # Deploy only these two services, from source:
+  # Deploy only these two services:
   for svc in $2 $3; do
     gcloud run services add-iam-policy-binding $svc --region $REGION --member serviceAccount:$SA --role roles/run.developer
   done
-  gcloud projects add-iam-policy-binding $PROJECT --member serviceAccount:$SA --role roles/cloudbuild.builds.editor
-  gcloud projects add-iam-policy-binding $PROJECT --member serviceAccount:$SA --role roles/artifactregistry.writer
-  gcloud projects add-iam-policy-binding $PROJECT --member serviceAccount:$SA --role roles/serviceusage.serviceUsageConsumer
-  gcloud storage buckets add-iam-policy-binding gs://run-sources-$PROJECT-$REGION --member serviceAccount:$SA --role roles/storage.objectAdmin
+  # Push images to this environment's repository only (no Cloud Build, no buckets):
+  gcloud artifacts repositories add-iam-policy-binding pomodoro-$1 --location $REGION \
+    --member serviceAccount:$SA --role roles/artifactregistry.writer
   # Act as these runtime accounts only (not every account in the project):
   for run in $4 $5; do
     gcloud iam service-accounts add-iam-policy-binding $run@$PROJECT.iam.gserviceaccount.com \
       --member serviceAccount:$SA --role roles/iam.serviceAccountUser
   done
-  # Only workflow runs for this repository *and* this git ref may become this account:
+  # Only jobs in this GitHub environment of this repository may become this account:
   gcloud iam service-accounts add-iam-policy-binding $SA --role roles/iam.workloadIdentityUser \
-    --member "principalSet://iam.googleapis.com/$POOL/attribute.ref/$6"
+    --member "principal://iam.googleapis.com/$POOL/subject/repo:$REPO:environment:$1"
 }
-deployer staging    pomodoro-staging pomodoro-figures-staging pomodoro-staging-run pomodoro-figures-staging-run refs/heads/main
-deployer production pomodoro         pomodoro-figures         pomodoro-run         pomodoro-figures-run         refs/tags/v1.0.0
+deployer staging    pomodoro-staging pomodoro-figures-staging pomodoro-staging-run pomodoro-figures-staging-run
+deployer production pomodoro         pomodoro-figures         pomodoro-run         pomodoro-figures-run
 gcloud iam workload-identity-pools providers describe github --location global --workload-identity-pool github --format 'value(name)'
 ```
 
-The provider's condition admits only this repository's runs on `main` or a `v*` tag. Staging's account accepts
-only `main`. Production's binding names an exact tag: when you release a new version, add a binding for that tag
-(`refs/tags/v1.1.0`) before pushing it, or bind production to a protected branch such as `release` instead. The
-`gs://run-sources-…` bucket is created by the first `gcloud run deploy --source` in step 3.
+The deploy accounts get no project-wide roles: two services, one image repository and two runtime accounts each.
+What keeps production safe is then on GitHub's side, so set it up before the first tag (below): the
+`production` environment's required reviewer and its deployment rule (tags `v*` only).
 
 In GitHub, **Settings → Secrets and variables → Actions → Variables** (these are not secret):
 
@@ -134,10 +140,13 @@ In GitHub, **Settings → Secrets and variables → Actions → Variables** (the
 | `GCP_WIF_PROVIDER` | repository | the provider name printed last above |
 | `GCP_DEPLOY_SA` | each environment | `github-deploy-staging@…` / `github-deploy-production@…` |
 | `APP_SERVICE`, `RENDERER_SERVICE`, `PUBLIC_URL` | each environment | the services and address of that environment |
+| `IMAGE_REPO` | each environment | `europe-west1-docker.pkg.dev/<project-id>/pomodoro-staging` (or `-production`) |
 
 **Settings → Environments:** create `staging` and `production` with those variables. On `production`, add yourself
-as a **required reviewer** and allow only tags `v*` to deploy. The Google-side bindings above are what stop a
-workflow from skipping that review: without them, any branch of the repository could deploy.
+as a **required reviewer**, turn on *Prevent self-review* if others can push, and under *Deployment branches and
+tags* allow only tags `v*`. Add a **tag ruleset** for `v*` that blocks updates and deletions, so a release tag
+can't be moved to other code after you approved it. The Google-side bindings above make the environment the
+only way to the production account; GitHub's environment rules decide who gets into it.
 
 Then a push to `main` deploys staging, and `git tag v1.0.0 && git push --tags` deploys production after you
 approve it. *Actions → Deploy → Run workflow* deploys either by hand (from `main` or a tag only).

@@ -37,9 +37,11 @@ Report problems privately: [SECURITY.md](../SECURITY.md).
   characters). Sign-in starts a fresh session (no session fixation).
 - **Dev sign-in** (`DEV_LOGIN=1`) signs in as any email without Google. The app refuses to start with it unless
   `PUBLIC_URL` is `http://localhost`/`127.0.0.1`, `SECURE_COOKIES=0` and `PROXY_HOPS=0`; the sign-in page then
-  answers only visitors from loopback or a private network (RFC 1918, IPv6 ULA/link-local), and with the Host check
-  below a DNS-rebinding page can't reach it either. Anyone on the same private network could still use it, so a dev
-  server must not run on a network you don't trust.
+  answers only visitors from loopback, and with the Host check below a DNS-rebinding page can't reach it either.
+  Docker Compose sets `DEV_LOGIN_PRIVATE_NETWORKS=1` (you arrive from the bridge address, 172.x) and publishes the
+  port on 127.0.0.1 only. With that flag, anyone whose traffic arrives from a private address can sign in, and
+  Docker Desktop, rootless port forwarding and some load balancers make internet visitors look private, so never
+  publish a dev server's port beyond 127.0.0.1.
 
 ### The website
 
@@ -56,13 +58,17 @@ Report problems privately: [SECURITY.md](../SECURITY.md).
   sanitizer (nh3).
 - Rendering has limits, so one note can't tie up or fill up the server: at most 3,000 formulas of up to 5,000
   characters are converted (the rest stay plain text); code is highlighted only for a fixed list of languages,
-  in blocks up to 6 KB with lines up to 300 characters and 30 KB per note (some highlighters are quadratic: the
-  tests time every allowed language on hostile input); rendered notes are cached within a fixed total size.
+  in blocks up to 6 KB, 300 lines and 300 characters a line, at most 30 KB and 2,000 lines per note, and only
+  until a note has spent 1 s highlighting (some highlighters are quadratic; C# is left out for that reason, and
+  the tests time every allowed language on long and on many short lines); the rest shows as plain code. A
+  hostile note previews in about a second. Rendered notes are cached within a fixed total size.
 - Figures are shown only through `<img>` (where SVG can't run scripts) and served with
   `Content-Security-Policy: default-src 'none'; sandbox`.
 - Request bodies are limited to 1 MB on the website (the MCP SDK allows 4 MB on `/mcp`). Each account's storage
   is limited by plan: everything the user stores counts (every row of every table they own); notes and log
-  entries are checked exactly, other writes are refused once the account is full. The timer itself always works.
+  entries are checked exactly, other writes are refused once the account is full. One write can overshoot by
+  that write's own size (a few MB at most). The timer itself always works; each session holds at most 200
+  focus/break periods, and a topic keeps the newest 20,000 characters of weak points.
 
 ### Data isolation (`app/models.py`, `app/services/`)
 
@@ -127,16 +133,18 @@ Report problems privately: [SECURITY.md](../SECURITY.md).
   with `--require-hashes`. The renderer uses `npm ci` (integrity hashes) with install scripts disabled.
 - Docker images run as a non-root user with read-only code; Compose also runs them read-only with no capabilities.
 - GitHub Actions are pinned to commit SHAs, workflows default to read-only permissions, checkouts don't keep
-  credentials, and deploys use Workload Identity Federation (no stored keys), bound to this repository and to
-  `main` or release tags, with one deploy account per environment ([deploy-gcp.md](deploy-gcp.md#4-deploys-from-github-once)).
+  credentials, and deploys use Workload Identity Federation (no stored keys): one deploy account per GitHub
+  environment, which only jobs in that environment can become (production needs a reviewer's approval). Images
+  are built in GitHub, pushed to that environment's own registry and deployed by digest; the deploy accounts
+  have no project-wide roles and can't start Cloud Build ([deploy-gcp.md](deploy-gcp.md#4-deploys-from-github-once)).
 - CI runs CodeQL (Python, JavaScript, Actions), bandit, pip-audit, npm audit, gitleaks, dependency review on
   pull requests, and OpenSSF Scorecard; Dependabot proposes updates weekly.
 
 ## Known limits
 
 - **Rate limits are per process.** Invite-code tries, OAuth client registrations and "one figure drawing per user"
-  are counted in memory, so several instances each allow their own share (the daily figure limit can then be
-  exceeded by up to one batch per instance). Fine for one or two instances; behind many, add limits at your
+  are counted in memory, so several instances each allow their own share (with N instances, parallel saves can
+  draw up to N times the daily figure limit). Fine for one or two instances; behind many, add limits at your
   proxy or load balancer. IPv6 visitors are counted per /64.
 - **Client registration can be filled up.** Anyone may register OAuth clients (that is how Claude connects), up
   to 20 per IP (IPv6: per /64) per hour and 2,000 in total; unused ones are removed after a day. Someone with many
@@ -152,3 +160,5 @@ Report problems privately: [SECURITY.md](../SECURITY.md).
 - **Refresh token reuse** is detected for the token just before the current one; an older stolen refresh token
   simply fails without revoking the connection.
 - **Docker base images** are pinned by tag, not digest; Dependabot keeps them current.
+- **Storage is measured on every write** by reading the size of the user's rows (about 60 ms at 20 MB). Fine at
+  this scale; a stored counter would be the next step for much larger plans.

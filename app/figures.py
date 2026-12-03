@@ -127,6 +127,7 @@ def ensure(db: DB, user: User, text: str | None, note_id=None) -> dict | None:
             with ThreadPoolExecutor(max_workers=min(PARALLEL, len(missing))) as pool:
                 results = list(pool.map(lambda k: _call_renderer(url, token, sources[k]), missing))
             _store(db, user, missing, results, known, problems)
+            db.commit()                              # before the lock goes: the next save must count these
     finally:
         if lock is not None:
             lock.release()

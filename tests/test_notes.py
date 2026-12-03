@@ -240,21 +240,48 @@ def test_storage_limit(make_user, monkeypatch):
 HOSTILE = ["ab ", " ", '"a', "'", "(", "{", "\\", "/*", "#", "<", "$", "%", "-", "`", "=", "a = \"b\\\" ' ( [ { /* # % ;"]
 
 
-@pytest.mark.parametrize("lang", sorted({"python", "java", "c", "cpp", "r", "javascript", "rust", "sql", "bash",
-                                          "latex", "matlab", "haskell", "csharp", "make", "toml", "ruby", "scala"}))
+SLOW_LEXERS = {"java"}       # ~0.4 s on 6 KB of bare words; the time budget per note covers it
+
+
+def _lexer_names():
+    from pygments.lexers import get_lexer_by_name
+    from app.render import HIGHLIGHT
+    seen = {}
+    for name in sorted(HIGHLIGHT):
+        seen.setdefault(type(get_lexer_by_name(name)), name)             # one name per lexer
+    return sorted(seen.values())
+
+
+@pytest.mark.parametrize("lang", _lexer_names())
 def test_highlighting_stays_fast_on_hostile_code(lang):
-    """Some Pygments lexers are quadratic: within the size limits every allowed language must stay quick."""
+    """Some Pygments lexers are quadratic: within the size limits every allowed language must stay quick, both
+    for long lines and for many short lines. A note holds at most ~7 blocks' worth, so 0.15 s a block keeps a
+    whole note around a second (and app.render stops highlighting after HIGHLIGHT_SECONDS anyway)."""
     import time
-    from app.render import MAX_HIGHLIGHT_BLOCK, MAX_HIGHLIGHT_LINE, _code, _count
-    worst = 0.0
+    from app.render import MAX_HIGHLIGHT_BLOCK, MAX_HIGHLIGHT_LINE, MAX_HIGHLIGHT_LINES, _code, _count
+    worst = (0.0, "")
     for unit in HOSTILE:
         line = (unit * (MAX_HIGHLIGHT_LINE // len(unit) + 1))[:MAX_HIGHLIGHT_LINE]
-        block = "\n".join([line] * (MAX_HIGHLIGHT_BLOCK // (MAX_HIGHLIGHT_LINE + 1)))
-        _count.code = 0
-        t = time.perf_counter()
-        _code(block, lang, None)
-        worst = max(worst, time.perf_counter() - t)
-    assert worst < 1.0, f"{lang}: {worst:.2f} s for one block"
+        long_lines = "\n".join([line] * (MAX_HIGHLIGHT_BLOCK // (MAX_HIGHLIGHT_LINE + 1)))
+        short_lines = "\n".join([unit.strip() or "a"] * MAX_HIGHLIGHT_LINES)[:MAX_HIGHLIGHT_BLOCK]
+        for shape, block in (("long lines", long_lines), ("short lines", short_lines)):
+            _count.code = _count.lines = 0
+            _count.seconds = 0.0
+            t = time.perf_counter()
+            _code(block, lang, None)
+            worst = max(worst, (time.perf_counter() - t, f"{shape} of {unit!r}"))
+    assert worst[0] < (0.6 if lang in SLOW_LEXERS else 0.15), f"{lang}: {worst[0]:.2f} s a block ({worst[1]})"
+
+
+def test_a_whole_note_of_hostile_code_previews_quickly(client):
+    """The reviewer's case: five C# blocks of 3,000 one-letter lines took 32 s to preview."""
+    import time
+    body = ("```cs\n" + "\n".join(["a"] * 2999) + "\n```\n") * 5
+    body += ("```ruby\n" + "\n".join(['a = (b + c) * "x" // y'] * 250) + "\n```\n") * 8
+    body += ("```java\n" + ("ab " * 99 + "\n") * 19 + "```\n") * 5
+    t = time.perf_counter()
+    html = str(markdown(body))
+    assert time.perf_counter() - t < 2 and "<pre><code" in html
 
 
 def test_slow_languages_and_huge_blocks_are_shown_as_plain_code():
@@ -265,9 +292,11 @@ def test_slow_languages_and_huge_blocks_are_shown_as_plain_code():
 
 
 def test_highlighting_has_a_budget_per_note():
-    block = "```python\n" + "\n".join(["x = 1"] * 900) + "\n```\n\n"       # ~5.4 KB each
+    block = "```python\n" + "\n".join(["x = 1"] * 250) + "\n```\n\n"
     html = str(markdown(block * 10))
-    assert 4 <= html.count('<span class="n">x</span>') // 900 <= 6          # the first ~30 KB only
+    assert html.count('<span class="n">x</span>') == 8 * 250               # the first 2,000 lines only
+    long_block = "```python\n" + "\n".join(["x = 1"] * 400) + "\n```"
+    assert '<span class="' not in str(markdown(long_block))                 # over 300 lines: plain
 
 
 def test_maths_past_the_limit_is_plain_text():
@@ -301,3 +330,36 @@ def test_storage_counts_everything_and_stops_new_content_when_full(make_user, mo
             R.save(s, u, "course", [R.CourseIn(name="One more")])
     r = call(c, "POST", "/api/sessions", json={"title": "Over the limit"})
     assert r.status_code == 400 and "Storage is full" in r.get_json()["error"]
+
+
+def test_topic_weak_points_count_against_storage_and_stay_bounded(make_user, monkeypatch):
+    """The reviewer's bypass: review_topic appended 2 KB per call to weak_points, past a full quota, unbounded."""
+    from app.services.common import Invalid
+    c = make_user()
+    with SessionLocal() as s:
+        u = s.get(User, c.uid)
+        course = R.save(s, u, "course", [R.CourseIn(name="Analysis")])[0]
+        topic = R.save(s, u, "topic", [R.KINDS["topic"].schema(name="Limits", course_id=course["id"])])[0]
+        for i in range(30):
+            R.review_topic(s, u, topic["id"], 2, weak_point=f"{i} " + "w" * 1_900)
+        kept = s.scalar(select(R.Topic.weak_points).where(R.Topic.user_id == u.id, R.Topic.id == topic["id"]))
+        assert len(kept) <= R.MAX_WEAK_POINTS and kept.startswith("- ") and kept.endswith("w")
+        assert "- " + R.today(u).isoformat() + ": 29 " in kept
+        monkeypatch.setitem(plans.PLANS, "basic", plans.Plan("basic", "Basic", text_mb=0, files_mb=0))
+        with pytest.raises(Invalid, match="Storage is full"):
+            R.review_topic(s, u, topic["id"], 3, weak_point="one more")
+        R.review_topic(s, u, topic["id"], 3)                                   # a bare result still records
+
+
+def test_a_session_holds_a_bounded_number_of_intervals(make_user, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from app.services import sessions as S
+    monkeypatch.setattr(S, "MAX_INTERVALS", 3)
+    c = make_user()
+    sid = call(c, "POST", "/api/sessions", json={"title": "Focus"}).get_json()["id"]
+    t = datetime.now(timezone.utc) - timedelta(hours=1)
+    codes = [call(c, "POST", f"/api/sessions/{sid}/intervals",
+                  json={"kind": "focus", "started_at": (t + timedelta(minutes=i)).isoformat(),
+                        "ended_at": (t + timedelta(minutes=i, seconds=30)).isoformat(), "completed": True}).status_code
+             for i in range(4)]
+    assert codes == [201, 201, 201, 400]

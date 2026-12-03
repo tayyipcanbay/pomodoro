@@ -174,10 +174,11 @@ def google_start():
 
 # ---------- local development: sign in without Google ----------
 
-# This computer and private networks (RFC 1918, IPv6 unique-local and link-local). Not ipaddress.is_private, which
-# also counts documentation ranges such as 203.0.113.0/24.
-LOCAL_NETWORKS = [ipaddress.ip_network(n) for n in ("127.0.0.0/8", "::1/128", "10.0.0.0/8", "172.16.0.0/12",
-                                                    "192.168.0.0/16", "fc00::/7", "fe80::/10")]
+# This computer, and (only with DEV_LOGIN_PRIVATE_NETWORKS=1) private networks: RFC 1918, IPv6 unique-local and
+# link-local. Not ipaddress.is_private, which also counts documentation ranges such as 203.0.113.0/24.
+LOOPBACK = [ipaddress.ip_network(n) for n in ("127.0.0.0/8", "::1/128")]
+PRIVATE_NETWORKS = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
+                                                      "fc00::/7", "fe80::/10")]
 DEV_EMAIL = re.compile(r"[^@\s]{1,64}@[^@\s]{1,190}")
 
 
@@ -192,13 +193,16 @@ def dev_login():
     from flask import abort
     if not current_app.config.get("DEV_LOGIN"):
         abort(404)
-    # Even with DEV_LOGIN on, only from this computer or a private network (Docker's bridge, a home LAN): a
-    # container started with its port open to the internet still won't let strangers sign in.
+    # Even with DEV_LOGIN on, only from this computer (plus private networks if DEV_LOGIN_PRIVATE_NETWORKS=1, for
+    # Docker's bridge): a server started with its port open to the internet still won't let strangers sign in.
     try:
         ip = ipaddress.ip_address(request.remote_addr or "")
     except ValueError:
         abort(403)
-    if not any(ip in net for net in LOCAL_NETWORKS):
+    if ip.version == 6 and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    allowed = LOOPBACK + (PRIVATE_NETWORKS if current_app.config.get("DEV_LOGIN_PRIVATE_NETWORKS") else [])
+    if not any(ip in net for net in allowed):
         abort(403)
     error = None
     if request.method == "POST":                     # CSRF is checked by Flask-WTF before we get here

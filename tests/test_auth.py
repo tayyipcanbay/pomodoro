@@ -448,11 +448,18 @@ def test_proxy_hops_is_bounded(monkeypatch):
         create_app()
 
 
-def test_dev_login_only_for_visitors_on_this_computer_or_a_private_network(monkeypatch):
-    """A container started with -p 8080:8080 on a server: strangers must not be able to sign in."""
-    app = dev_app(monkeypatch, ADMIN_EMAILS="boss@example.com")
-    for addr, ok in (("127.0.0.1", True), ("172.17.0.1", True), ("192.168.1.20", True),
-                     ("203.0.113.66", False), ("2001:db8::1", False)):
+@pytest.mark.parametrize("private, cases", [
+    ("0", (("127.0.0.1", True), ("::1", True), ("::ffff:127.0.0.1", True), ("172.17.0.1", False),
+           ("10.0.0.5", False), ("203.0.113.66", False))),
+    ("1", (("127.0.0.1", True), ("172.17.0.1", True), ("192.168.1.20", True), ("::ffff:10.1.2.3", True),
+           ("203.0.113.66", False), ("2001:db8::1", False), ("::ffff:203.0.113.66", False))),
+])
+def test_dev_login_only_for_visitors_on_this_computer(monkeypatch, private, cases):
+    """A server started with its port open: strangers must not be able to sign in. Private networks only by
+    opt-in, since Docker Desktop, rootless port forwarding and some load balancers make internet visitors look
+    private."""
+    app = dev_app(monkeypatch, ADMIN_EMAILS="boss@example.com", DEV_LOGIN_PRIVATE_NETWORKS=private)
+    for addr, ok in cases:
         c = app.test_client()
         r = c.get("/auth/dev", environ_base={"REMOTE_ADDR": addr})
         assert (r.status_code == 200) is ok, (addr, r.status_code)

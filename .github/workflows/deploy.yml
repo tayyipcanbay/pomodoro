@@ -7,7 +7,9 @@
 #   Actions → Deploy   → either, by hand
 #
 # Settings live on the Cloud Run services themselves (env vars and Secret Manager references, set once by
-# hand, see docs/deploy-gcp.md), so this workflow only ships code and never sees a secret.
+# hand, see docs/deploy-gcp.md), so this workflow only ships code and never sees a secret. Images are built
+# here (no Cloud Build, so the deploy account can't run builds as a more powerful account), pushed to that
+# environment's own Artifact Registry repository, and deployed by digest.
 name: Deploy
 
 on:
@@ -40,27 +42,58 @@ jobs:
       id-token: write          # to swap GitHub's OIDC token for short-lived Google credentials
     env:
       # Per environment (Settings → Environments → staging / production → Variables):
-      #   GCP_DEPLOY_SA (one deploy account per environment), APP_SERVICE, RENDERER_SERVICE, PUBLIC_URL
+      #   GCP_DEPLOY_SA (one deploy account per environment), APP_SERVICE, RENDERER_SERVICE, PUBLIC_URL,
+      #   IMAGE_REPO (that environment's Artifact Registry repository, e.g. europe-west1-docker.pkg.dev/p/pomodoro-staging)
       # Per repository: GCP_PROJECT_ID, GCP_REGION, GCP_WIF_PROVIDER
-      # Google only gives the production account to runs for release tags (docs/deploy-gcp.md, step 4).
+      # Google gives each deploy account only to runs in its GitHub environment (docs/deploy-gcp.md, step 4), and
+      # GitHub runs a job in "production" only after its required reviewer approves.
       REGION: ${{ vars.GCP_REGION }}
+      IMAGE_REPO: ${{ vars.IMAGE_REPO }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+      - id: gcp
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           project_id: ${{ vars.GCP_PROJECT_ID }}
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_DEPLOY_SA }}
+          token_format: access_token          # short-lived, for pushing images below
+
+      - name: Sign in to Artifact Registry
+        env:
+          TOKEN: ${{ steps.gcp.outputs.access_token }}
+        run: printf '%s' "$TOKEN" | docker login -u oauth2accesstoken --password-stdin "https://${IMAGE_REPO%%/*}"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build figure renderer
+        id: renderer_image
+        if: vars.RENDERER_SERVICE != ''
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: renderer
+          push: true
+          provenance: false
+          tags: ${{ env.IMAGE_REPO }}/renderer:${{ github.sha }}
+
+      - name: Build web app
+        id: app_image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          provenance: false
+          tags: ${{ env.IMAGE_REPO }}/app:${{ github.sha }}
 
       - name: Figure renderer
         if: vars.RENDERER_SERVICE != ''
         uses: google-github-actions/deploy-cloudrun@2028e2d7d30a78c6910e0632e48dd561b064884d # v3.0.1
         with:
           service: ${{ vars.RENDERER_SERVICE }}
-          source: renderer
+          image: ${{ env.IMAGE_REPO }}/renderer@${{ steps.renderer_image.outputs.digest }}
           region: ${{ env.REGION }}
 
       - name: Web app and Claude connector
@@ -68,9 +101,8 @@ jobs:
         uses: google-github-actions/deploy-cloudrun@2028e2d7d30a78c6910e0632e48dd561b064884d # v3.0.1
         with:
           service: ${{ vars.APP_SERVICE }}
-          source: .
+          image: ${{ env.IMAGE_REPO }}/app@${{ steps.app_image.outputs.digest }}
           region: ${{ env.REGION }}
-
       - name: Check it answers
         env:
           URL: ${{ vars.PUBLIC_URL || steps.app.outputs.url }}

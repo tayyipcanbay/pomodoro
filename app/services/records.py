@@ -470,6 +470,9 @@ def delete(db: DB, user: User, kind: str, ids: list) -> int:
     return _commit(db, work)
 
 
+MAX_WEAK_POINTS = 20_000
+
+
 def _next_review(user: User, mastery: int) -> date:
     return today(user) + timedelta(days=REVIEW_GAP.get(mastery, 2))
 
@@ -484,6 +487,9 @@ def review_topic(db: DB, user: User, topic_id, mastery: int, weak_point: str | N
         raise Invalid("mastery is 0–3.")
     if weak_point and len(weak_point) > 2000:
         raise Invalid("weak_point is too long.")
+    if weak_point:
+        from app import plans                          # here, to keep imports one-way
+        plans.ensure_room(db, user)                  # adding text counts against storage; a bare result doesn't
 
     def work():
         t = owned(db, Topic, user, topic_id)
@@ -496,6 +502,8 @@ def review_topic(db: DB, user: User, topic_id, mastery: int, weak_point: str | N
         if weak_point:
             line = f"- {today(user).isoformat()}: {weak_point.strip()}"
             t.weak_points = f"{t.weak_points.rstrip()}\n{line}".strip() if t.weak_points else line
+            if len(t.weak_points) > MAX_WEAK_POINTS:     # keep the newest lines; older ones drop off the top
+                t.weak_points = t.weak_points[-MAX_WEAK_POINTS:].split("\n", 1)[-1]
         db.flush()
         return dump(t)
     return _commit(db, work)

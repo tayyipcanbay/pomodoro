@@ -66,3 +66,20 @@ def test_make_help_lists_the_documented_tasks():
     makefile = (ROOT / "Makefile").read_text()
     for task in ("setup", "env", "db", "dev", "renderer", "test", "e2e", "skills", "lint", "security", "check", "lock"):
         assert re.search(rf"^{task}:.*## ", makefile, re.M), task
+
+
+@pytest.mark.nodb
+def test_with_env_reads_env_files_like_compose(tmp_path):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("with_env", ROOT / "scripts" / "with_env.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    f = tmp_path / ".env"
+    f.write_text("# comment\n\nA=1\nB='two words'\nexport C=x=y\nD=\n")
+    assert mod.read(str(f)) == {"A": "1", "B": "two words", "C": "x=y", "D": ""}
+
+
+@pytest.mark.nodb
+def test_make_never_prints_or_passes_env_values():
+    text = (ROOT / "Makefile").read_text()
+    assert "include .env" not in text and "export $(" not in text      # only scripts/with_env.py reads .env

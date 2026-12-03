@@ -403,6 +403,9 @@ def remove_goal(db: DB, user: User, goal_id) -> dict:
     return get(db, user, sid)
 
 
+MAX_INTERVALS = 200                                   # a 12-hour day of 2-minute rounds is ~180
+
+
 def record_interval(db: DB, user: User, session_id, data: IntervalIn) -> dict:
     """The timer reports each focus/break period when it ends."""
     s = owned(db, Session, user, session_id)
@@ -413,6 +416,10 @@ def record_interval(db: DB, user: User, session_id, data: IntervalIn) -> dict:
         raise Invalid("That interval's length isn't possible.")
     if end > t + timedelta(minutes=2) or start < t - timedelta(days=2):
         raise Invalid("That interval is outside the allowed time window.")
+    count = db.scalar(select(func.count()).select_from(Interval)
+                      .where(Interval.user_id == user.id, Interval.session_id == s.id)) or 0
+    if count >= MAX_INTERVALS:
+        raise Invalid("This session already has as many focus and break periods as it can hold.")
     db.add(Interval(user_id=user.id, session_id=s.id, kind=data.kind, started_at=start, ended_at=end,
                     completed=data.completed))
     if s.status == "planned":

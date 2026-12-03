@@ -35,6 +35,9 @@ services:
       DATABASE_URL: postgresql://pomodoro:pomodoro@db:5432/pomodoro
       FIGURE_RENDERER_URL: http://renderer:8099
       PROXY_HOPS: "0"
+      # Dev sign-in sees you as Docker's bridge address (172.x), so let private networks in. Safe only because
+      # the port below is published on 127.0.0.1; don't change that while DEV_LOGIN=1.
+      DEV_LOGIN_PRIVATE_NETWORKS: "1"
     depends_on:
       db: {condition: service_healthy}
       renderer: {condition: service_started}
