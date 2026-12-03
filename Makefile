@@ -1,6 +1,13 @@
 # Pomodoro: common tasks. `make help` lists them. Needs Python 3.12+, Node 20+, and Docker for `make db`
 # (or any PostgreSQL 14+ that DATABASE_URL in .env points at).
 
+# Settings for `make dev`, `make migrate` and `make renderer` come from .env (create it with `make env`).
+# Plain KEY=value lines; a value can't contain # or $ here (quote-free, as `make env` writes them).
+ifneq (,$(wildcard .env))
+include .env
+export
+endif
+
 PYTHON ?= python3
 VENV   ?= .venv
 BIN    := $(VENV)/bin
@@ -48,7 +55,7 @@ dev: $(BIN)/activate migrate  ## Run the site on http://localhost:8080 (reloads 
 	$(BIN)/uvicorn --factory app.asgi:make_app --port 8080 --reload
 
 renderer: renderer/node_modules  ## Run the figure renderer on :8099 (reads RENDER_TOKEN from .env)
-	cd renderer && set -a && . ../.env && set +a && PORT=8099 node server.js
+	cd renderer && PORT=8099 node server.js
 
 seed: $(BIN)/activate  ## Fill an account with demo data:  make seed EMAIL=you@example.com
 	$(BIN)/python scripts/seed_demo.py $(EMAIL)
