@@ -1,14 +1,14 @@
 """Read-only views for the website: curriculum, courses, projects, log, deadlines, study time."""
 
 from collections import defaultdict
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 from decimal import Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DB
 
-from app.models import (Course, Deadline, Experiment, Interval, LogEntry, Milestone, Note, Paper, Profile, Project,
-                        ProjectPaper, Requirement, Term, Topic, User)
+from app.models import (APPLICATION_CLOSED_STATUS, Application, Course, Deadline, Experiment, Interval, LogEntry,
+                        Milestone, Note, Paper, Profile, Project, ProjectPaper, Requirement, Term, Topic, User)
 from app.colors import course_color
 from app.services.common import iso, num, owned, today, tz
 
@@ -277,6 +277,19 @@ def paper_counts(db: DB, user: User, project_id=None, search: str | None = None)
 
 # ---------- shared ----------
 
+def _application_deadlines(db: DB, user: User, d: date, days_ahead: int | None) -> list[dict]:
+    """An application's one deadline, read into the same shape deadline_item() renders, with a `source`
+    marker so the template links to the application instead of the deadline editor (docs/career-plan.md §2.5).
+    Its "done" state is the application's status, not a separate todo/done, so it carries no quick-toggle."""
+    q = select(Application).where(Application.user_id == user.id, Application.deadline.is_not(None),
+                                  Application.status.not_in(APPLICATION_CLOSED_STATUS))
+    if days_ahead is not None:
+        q = q.where(Application.deadline <= d + timedelta(days=days_ahead))
+    return [{"id": str(a.id), "title": f"{a.organisation} — {a.position}", "type": "application",
+             "due_on": a.deadline, "due_time": None, "confirmed": True, "status": "todo", "notes": "",
+             "source": "application"} for a in db.scalars(q)]
+
+
 def deadlines(db: DB, user: User, course_id=None, project_id=None, days_ahead: int | None = None) -> list[dict]:
     d = today(user)
     q = select(Deadline).where(Deadline.user_id == user.id)
@@ -288,10 +301,14 @@ def deadlines(db: DB, user: User, course_id=None, project_id=None, days_ahead: i
         q = q.where(Deadline.due_on <= d + timedelta(days=days_ahead),
                     (Deadline.due_on >= d) | Deadline.status.in_(("todo", "in_progress")))
     q = q.where(Deadline.status != "done") if days_ahead is not None else q
-    return [{"id": str(x.id), "title": x.title, "type": x.type, "due_on": iso(x.due_on),
-             "due_time": x.due_time.strftime("%H:%M") if x.due_time else None, "confirmed": x.confirmed,
-             "status": x.status, "days": (x.due_on - d).days, "notes": x.notes}
+    rows = [{"id": str(x.id), "title": x.title, "type": x.type, "due_on": x.due_on, "due_time": x.due_time,
+             "confirmed": x.confirmed, "status": x.status, "notes": x.notes, "source": "deadline"}
             for x in db.scalars(q.order_by(Deadline.due_on, Deadline.due_time.nulls_first()).limit(100))]
+    if course_id is None and project_id is None:        # applications aren't tied to a course or a project
+        rows += _application_deadlines(db, user, d, days_ahead)
+    rows.sort(key=lambda r: (r["due_on"], r["due_time"] is None, r["due_time"] or time.min))
+    return [{**r, "due_on": iso(r["due_on"]), "due_time": r["due_time"].strftime("%H:%M") if r["due_time"] else None,
+             "days": (r["due_on"] - d).days} for r in rows[:100]]
 
 
 def notes_list(db: DB, user: User, course_id=None, project_id=None) -> list[dict]:

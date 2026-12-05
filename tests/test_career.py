@@ -13,6 +13,7 @@ from sqlalchemy import select
 from app.db import SessionLocal
 from app.models import Application, ApplicationContact, ApplicationEvent, CareerEntry, CareerProfile, CareerSection, CareerTrack, User
 from app.services import records as R
+from app.services import overview as O
 from app.services.career import applications as CAP, overview as CO, profile as CP, sharing as CS, tracks as CT
 from app.services.common import Invalid, NotFound, today
 from tests.conftest import csrf_from
@@ -415,6 +416,23 @@ def test_career_applications_are_in_the_export_and_go_with_the_account(me):
             assert db.scalars(select(model)).all() == []
 
 
+def test_an_applications_deadline_is_unioned_into_the_overview_deadlines(me):
+    with SessionLocal() as db:
+        u = db.get(User, me.uid)
+        [a] = R.save(db, u, "application", [R.ApplicationIn(
+            organisation="Example GmbH", position="Werkstudent", deadline=today(u) + timedelta(days=5))])
+        rows = O.deadlines(db, u)
+        [app_row] = [r for r in rows if r["source"] == "application"]
+        assert app_row["id"] == a["id"] and app_row["title"] == "Example GmbH — Werkstudent"
+
+        # a course/project-scoped read never pulls in an application's deadline
+        assert O.deadlines(db, u, course_id="00000000-0000-0000-0000-000000000000") == []
+
+        # closing the application drops its deadline from the list
+        R.save(db, u, "application", [R.ApplicationIn(id=a["id"], status="rejected")])
+        assert [r for r in O.deadlines(db, u) if r["source"] == "application"] == []
+
+
 # ---------- pages ----------
 
 def test_the_career_pages_render_and_need_login(client, me):
@@ -535,3 +553,77 @@ def test_tracks_are_edited_through_the_generic_form(me):
 
 def test_the_career_tab_is_in_the_navigation(me):
     assert 'href="/career/"' in me.get("/").get_data(as_text=True)
+
+
+# ---------- application pages ----------
+
+def test_the_board_renders_and_needs_login(client, me):
+    with SessionLocal() as db:
+        u = db.get(User, me.uid)
+        R.save(db, u, "application", [R.ApplicationIn(organisation="Example GmbH", position="Werkstudent")])
+    assert client.get("/career/applications").status_code == 302
+    page = me.get("/career/applications").get_data(as_text=True)
+    assert "Example GmbH" in page and "Werkstudent" in page
+
+
+def test_opening_an_application_clears_the_new_badge(me):
+    with SessionLocal() as db:
+        u = db.get(User, me.uid)
+        [a] = R.save(db, u, "application", [R.ApplicationIn(organisation="Example GmbH", position="Werkstudent")])
+        assert db.get(Application, a["id"]).is_new is True
+    page = me.get("/career/applications").get_data(as_text=True)
+    assert "tag good" in page                          # the badge shows before it's opened
+    me.get(f"/career/applications/{a['id']}")
+    with SessionLocal() as db:
+        assert db.get(Application, a["id"]).is_new is False
+    assert "tag good" not in me.get("/career/applications").get_data(as_text=True)
+
+
+def test_an_application_can_be_added_edited_and_deleted_on_the_website(me):
+    r = post_form(me, "/edit/application/new", {"organisation": "Example GmbH", "position": "Werkstudent",
+                                                 "type": "working_student", "status": "preparing"})
+    assert r.status_code == 302
+    with SessionLocal() as db:
+        a = db.scalars(select(Application)).one()
+        assert a.organisation == "Example GmbH" and a.status == "preparing"
+        aid = str(a.id)
+
+    page = me.get(f"/edit/application/{aid}").get_data(as_text=True)
+    assert "Example GmbH" in page
+
+    r = post_form(me, f"/edit/application/{aid}", {"organisation": "Example GmbH", "position": "Werkstudent",
+                                                    "type": "working_student", "status": "applied"})
+    assert r.status_code == 302
+    with SessionLocal() as db:
+        a = db.get(Application, aid)
+        assert a.status == "applied" and a.applied_on == today(db.get(User, me.uid))
+        [ev] = db.scalars(select(ApplicationEvent))
+        assert ev.from_status == "preparing" and ev.to_status == "applied" and ev.source == "web"
+
+    detail = me.get(f"/career/applications/{aid}").get_data(as_text=True)
+    assert "Applied" in detail
+
+    r = post_form(me, f"/edit/application/{aid}/delete", {})
+    assert r.status_code == 302
+    with SessionLocal() as db:
+        assert db.scalars(select(Application)).all() == []
+
+
+def test_a_contact_is_added_through_the_detail_page(me):
+    with SessionLocal() as db:
+        u = db.get(User, me.uid)
+        [a] = R.save(db, u, "application", [R.ApplicationIn(organisation="Example GmbH", position="Werkstudent")])
+    r = post_form(me, "/edit/application_contact/new", {"application_id": a["id"], "name": "A. Recruiter",
+                                                         "role": "recruiter", "email": "a.recruiter@example.com"})
+    assert r.status_code == 302
+    page = me.get(f"/career/applications/{a['id']}?tab=contacts").get_data(as_text=True)
+    assert "A. Recruiter" in page
+
+
+def test_another_users_application_is_out_of_reach(make_user):
+    mine, theirs = make_user("mine@uni.de"), make_user("theirs@uni.de")
+    with SessionLocal() as db:
+        them = db.get(User, theirs.uid)
+        [a] = R.save(db, them, "application", [R.ApplicationIn(organisation="X", position="Y")])
+    assert mine.get(f"/career/applications/{a['id']}").status_code == 404
+    assert mine.get(f"/edit/application/{a['id']}").status_code == 404

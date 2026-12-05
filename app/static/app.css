@@ -660,6 +660,9 @@ form.quick { display: inline; margin: 0; }
 .qcheck:hover::after, .qcheck.on::after { content: ""; width: 8px; height: 4px; border: solid var(--sage); border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg); }
 .qcheck.on { background: var(--sage); border-color: var(--sage); }
 .qcheck.on::after { border-color: var(--paper); }
+.qcheck.off { cursor: default; opacity: .4; }
+.qcheck.off:hover { border-color: var(--rule); }
+.qcheck.off:hover::after { content: none; }
 .dl.is-done .title { color: var(--graphite); text-decoration: line-through; text-decoration-color: var(--rule); }
 .list.compact li { padding: 9px 0; }
 .log-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; }
@@ -753,6 +756,14 @@ details.topic[open] { background: var(--sheet); box-shadow: 0 0 0 1px var(--rule
 @media (max-width: 600px) { .roadmap li.ms { flex-direction: column; gap: 4px; } .ms-tools { max-width: none; opacity: 1 !important; } }
 .list li.paper, .list li.exp { align-items: flex-start; }
 .list li.paper .chip, .list li.exp .chip { margin-top: 3px; }
+
+/* ---------- career: applications board ---------- */
+.board { display: flex; gap: 20px; overflow-x: auto; padding-bottom: 6px; margin: 20px 0; }
+.board-col { flex: 0 0 240px; padding-top: 0; }
+.board-col h2 { font-size: 15px; }
+.board-col .list li { display: block; padding: 10px 0; }
+.app-card a { display: block; text-decoration: none; }
+.app-card.is-stale .title { color: var(--tomato); }
 
 /* ---------- the record form ---------- */
 .record-form { max-width: 760px; }

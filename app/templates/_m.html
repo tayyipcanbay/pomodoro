@@ -33,10 +33,13 @@
 
 {% macro deadline_item(d) -%}
 <li class="dl type-{{ d.type }}{{ ' is-done' if d.status == 'done' }}">
-  {% if d.status == 'done' %}{{ quick('deadline', d.id, {'status': 'todo'}, '', 'qcheck on', 'Done. Click to open it again') }}
+  {% if d.source == 'application' %}<span class="qcheck off" aria-hidden="true"></span>
+  {%- elif d.status == 'done' %}{{ quick('deadline', d.id, {'status': 'todo'}, '', 'qcheck on', 'Done. Click to open it again') }}
   {%- else %}{{ quick('deadline', d.id, {'status': 'done'}, '', 'qcheck', 'Mark “' ~ d.title ~ '” done') }}{% endif %}
-  <span class="grow"><a class="title" href="{{ url_for('edit.change', kind='deadline', rid=d.id, next=request.full_path.rstrip('?')) }}">{{ d.title }}</a>{% if not d.confirmed %} <span class="tag" title="Date not confirmed yet">estimate</span>{% endif %}
-    <span class="line">{{ d.type|label }}, {{ d.due_on|dmy }}{% if d.due_time %} at {{ d.due_time }}{% endif %}</span></span>
+  <span class="grow">{% if d.source == 'application' %}<a class="title" href="{{ url_for('career.application', aid=d.id) }}">{{ d.title }}</a>
+    <span class="line">Application, {{ d.due_on|dmy }}</span>
+  {% else %}<a class="title" href="{{ url_for('edit.change', kind='deadline', rid=d.id, next=request.full_path.rstrip('?')) }}">{{ d.title }}</a>{% if not d.confirmed %} <span class="tag" title="Date not confirmed yet">estimate</span>{% endif %}
+    <span class="line">{{ d.type|label }}, {{ d.due_on|dmy }}{% if d.due_time %} at {{ d.due_time }}{% endif %}</span>{% endif %}</span>
   {{ when(d.days) }}
 </li>
 {%- endmacro %}
