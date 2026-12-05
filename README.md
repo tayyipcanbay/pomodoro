@@ -1,5 +1,8 @@
 # Pomodoro
 
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17457/badge)](https://www.bestpractices.dev/projects/17457)
+[![CI](https://github.com/tayyipcanbay/pomodoro/actions/workflows/ci.yml/badge.svg)](https://github.com/tayyipcanbay/pomodoro/actions/workflows/ci.yml)
+
 A quiet study desk for university students, run together with Claude. You plan and review your studies in
 chat; you focus on the website's timer. Courses, topics with spaced review, notes with real maths and figures,
 deadlines, research projects and a log all live in one place, so the next conversation already knows where you are.
