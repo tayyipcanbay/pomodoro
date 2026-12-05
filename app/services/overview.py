@@ -303,10 +303,10 @@ def deadlines(db: DB, user: User, course_id=None, project_id=None, days_ahead: i
     q = q.where(Deadline.status != "done") if days_ahead is not None else q
     rows = [{"id": str(x.id), "title": x.title, "type": x.type, "due_on": x.due_on, "due_time": x.due_time,
              "confirmed": x.confirmed, "status": x.status, "notes": x.notes, "source": "deadline"}
-            for x in db.scalars(q.order_by(Deadline.due_on, Deadline.due_time.nulls_first()).limit(100))]
+            for x in db.scalars(q.order_by(Deadline.due_on, Deadline.due_time.nulls_first()))]
     if course_id is None and project_id is None:        # applications aren't tied to a course or a project
         rows += _application_deadlines(db, user, d, days_ahead)
-    rows.sort(key=lambda r: (r["due_on"], r["due_time"] is None, r["due_time"] or time.min))
+    rows.sort(key=lambda r: (r["due_on"], r["due_time"] is not None, r["due_time"] or time.min))   # NULLS FIRST
     return [{**r, "due_on": iso(r["due_on"]), "due_time": r["due_time"].strftime("%H:%M") if r["due_time"] else None,
              "days": (r["due_on"] - d).days} for r in rows[:100]]
 

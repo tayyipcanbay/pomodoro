@@ -25,8 +25,7 @@ def _is_stale(a: Application, ref: date) -> bool:
     return (ref - a.status_changed_on).days > STALE_DAYS
 
 
-def as_dict(a: Application, ref: date | None = None) -> dict:
-    ref = ref or a.status_changed_on or date.today()
+def as_dict(a: Application, ref: date) -> dict:
     return {
         "id": str(a.id), "track_id": str(a.track_id) if a.track_id else None,
         "organisation": a.organisation, "position": a.position, "type": a.type, "status": a.status,

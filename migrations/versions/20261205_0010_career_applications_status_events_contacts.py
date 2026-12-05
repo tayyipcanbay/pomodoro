@@ -21,7 +21,7 @@ def upgrade():
     sa.Column('position', sa.String(length=300), nullable=False),
     sa.Column('type', sa.String(length=20), nullable=False),
     sa.Column('status', sa.String(length=20), nullable=False),
-    sa.Column('status_changed_on', sa.Date(), server_default=sa.text('CURRENT_DATE'), nullable=True),
+    sa.Column('status_changed_on', sa.Date(), nullable=True),
     sa.Column('location', sa.String(length=200), nullable=False),
     sa.Column('remote', sa.String(length=10), nullable=True),
     sa.Column('url', sa.Text(), nullable=False),

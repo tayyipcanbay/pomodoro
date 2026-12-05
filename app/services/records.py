@@ -646,6 +646,8 @@ def _save_one(db: DB, user: User, spec: Kind, item: Item, source: str = "web") -
             fields["occurred_on"] = today(user)
         if spec.model is Target and fields.get("starts_on") is None:
             fields["starts_on"] = today(user)
+        if spec.model is Application:
+            fields["status_changed_on"] = today(user)       # even when status itself keeps its column default
 
     table = spec.model.__table__
     for k, v in fields.items():

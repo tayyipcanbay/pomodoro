@@ -287,6 +287,7 @@ def test_changing_status_appends_an_event_and_stamps_the_dates(me):
         [a] = R.save(db, u, "application", [R.ApplicationIn(organisation="Example GmbH", position="Werkstudent",
                                                              type="working_student")])
         assert a["status"] == "saved" and a["applied_on"] is None
+        assert a["status_changed_on"] == today(u).isoformat()      # set on create, even with no explicit status
         # a create never gets an event: there is no prior state
         assert db.scalars(select(ApplicationEvent)).all() == []
 
@@ -431,6 +432,19 @@ def test_an_applications_deadline_is_unioned_into_the_overview_deadlines(me):
         # closing the application drops its deadline from the list
         R.save(db, u, "application", [R.ApplicationIn(id=a["id"], status="rejected")])
         assert [r for r in O.deadlines(db, u) if r["source"] == "application"] == []
+
+
+def test_a_same_day_all_day_application_deadline_sorts_before_a_timed_one(me):
+    """O.deadlines used to read ORDER BY due_on, due_time NULLS FIRST straight from SQL; the union now sorts
+    in Python and must keep that order, not NULLS LAST."""
+    with SessionLocal() as db:
+        u = db.get(User, me.uid)
+        due = today(u) + timedelta(days=3)
+        [a] = R.save(db, u, "application", [R.ApplicationIn(organisation="X", position="Y", deadline=due)])
+        R.save(db, u, "deadline", [R.DeadlineIn(title="Timed", due_on=due, due_time="14:00")])
+        rows = [r for r in O.deadlines(db, u) if r["due_on"] == due.isoformat()]
+        assert [r["source"] for r in rows] == ["application", "deadline"]
+        assert rows[1]["id"] != a["id"]
 
 
 # ---------- pages ----------

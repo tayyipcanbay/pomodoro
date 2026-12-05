@@ -716,7 +716,7 @@ class Application(Owned, Base):
     position: Mapped[str] = mapped_column(String(300))
     type: Mapped[str] = mapped_column(String(20), default="other")
     status: Mapped[str] = mapped_column(String(20), default="saved")
-    status_changed_on: Mapped[date | None] = mapped_column(Date, server_default=func.current_date())
+    status_changed_on: Mapped[date | None] = mapped_column(Date)   # set in records.py, in the user's own timezone
     location: Mapped[str] = mapped_column(String(200), default="")
     remote: Mapped[str | None] = mapped_column(String(10))
     url: Mapped[str] = mapped_column(Text, default="")
