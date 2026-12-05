@@ -96,6 +96,24 @@ def test_wrong_host_is_refused(server, make_user):
     assert r.status_code == 403
 
 
+def test_oversized_body_on_mcp_is_rejected(server, make_user):
+    """The pinned MCP SDK enforces this (DEFAULT_MAX_REQUEST_BODY_SIZE, mcp.server.transport_security), checking
+    both Content-Length and the bytes actually streamed. This locks the behaviour in against an SDK bump."""
+    base, flask_app = server
+    token = token_for(flask_app, make_user())
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json",
+               "Accept": "application/json, text/event-stream"}
+
+    big = b"x" * (4 * 1024 * 1024 + 1)
+    assert httpx2.post(base + "/mcp", content=big, headers=headers).status_code == 413
+
+    def chunks():
+        for _ in range(4 * 1024 + 2):           # no Content-Length: only the streamed count can catch this
+            yield b"x" * 1024
+
+    assert httpx2.post(base + "/mcp", content=chunks(), headers=headers).status_code == 413
+
+
 def test_full_study_flow(server, make_user):
     base, flask_app = server
     c = make_user()
