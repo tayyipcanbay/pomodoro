@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Delete entry · Pomodoro{% endblock %}
+{% block live %}{% endblock %}
+{% block content %}
+<div class="narrow">
+  <h1>Delete this entry?</h1>
+  <p class="lead"><b>{{ entry.title }}</b></p>
+  <p>It goes from your career profile for good, so no CV can draw on it again. This can't be undone.</p>
+  <form method="post" class="actions">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ back }}">
+    <button class="btn btn-danger" type="submit">Delete entry</button>
+    <a class="btn btn-quiet" href="{{ url_for('career.change_entry', eid=entry.id) }}">Keep it</a>
+  </form>
+</div>
+{% endblock %}

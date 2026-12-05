@@ -106,13 +106,14 @@ def create_app(overrides: dict | None = None) -> Flask:
     db.init_app(app)
     csrf.init_app(app)
 
-    from app import account, admin, api, auth, chains_web, edit_web, notes_web, oauth, plan_web, views
+    from app import account, admin, api, auth, career_web, chains_web, edit_web, notes_web, oauth, plan_web, views
     auth.init_app(app)
     app.register_blueprint(auth.bp)
     app.register_blueprint(oauth.bp)
     app.register_blueprint(notes_web.bp)
     app.register_blueprint(plan_web.bp)
     app.register_blueprint(chains_web.bp)
+    app.register_blueprint(career_web.bp)
     app.register_blueprint(account.bp)
     app.register_blueprint(edit_web.bp)
     csrf.exempt(oauth.register)      # called by apps, not browsers; no cookies involved

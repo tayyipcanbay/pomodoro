@@ -9,9 +9,24 @@ CVE or advisory ID. The Claude plugin has its own changelog with SemVer versions
 
 ### Added
 
-- [docs/career-plan.md](docs/career-plan.md): the plan for Career, a tracker for every kind of application
-  (jobs, internships, PhD positions, degree programmes, scholarships) with an AI career assistant that runs
-  in the user's own Claude, not on the server. Nothing is built yet.
+- **Career, part one: your background and what you're aiming for.** A career profile shaped like a CV — named
+  sections holding degrees, jobs, projects, skills, languages, publications and the rest, each entry with its
+  dates, bullet points, a note on what backs it, and whether it may go on a CV at all. One to three *career
+  tracks*, each with its own preferences (roles, places, start dates, pay, languages, work permit). New pages
+  under **Career**, new connector tools, and a `career-setup` skill so Claude can build the profile from an old
+  CV or a LinkedIn export instead of you typing it in. Applications come next.
+- **You decide what Claude reads for career work.** Five switches — courses and grades, topics, notes, projects
+  and papers, the work log — all off until you turn them on, under *Career → Sharing*. The page is honest about
+  what they are: they scope what the career tools hand over, not a wall around your study data.
+- [docs/career-plan.md](docs/career-plan.md): the plan the whole feature is built from — data model, connector
+  tools, skills, import adapters, reuse decisions with their licences, and the phases.
+
+### Changed
+
+- Storage is measured in one query instead of one per table. It was already measured twice on every save that
+  adds text, and the career tables roughly double the number of tables involved; the single query keeps that
+  cost flat. Tables that will hold a blob (a sent PDF, an imported raw record) now report their own byte count
+  rather than having the blob cast to text.
 
 ## 2026-12-03
 

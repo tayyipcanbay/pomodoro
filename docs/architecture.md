@@ -25,10 +25,13 @@ serves both. Pages are server-rendered Jinja templates with small, dependency-fr
 - `auth.py`: Google sign-in (OpenID Connect via Authlib), invite codes, dev sign-in for local use.
 - `oauth.py`: an OAuth 2.1 authorization server for the connector: dynamic client registration (RFC 7591)
   limited to Claude's callbacks and loopback, PKCE S256, single-use codes, rotating refresh tokens.
-- `mcp_server.py`: 28 tools (read, save, plan, review, delete) on top of `app/services/`. Each call resolves the
+- `mcp_server.py`: 36 tools (read, save, plan, review, delete) on top of `app/services/`. Each call resolves the
   user from the bearer token and works only on that user's rows.
 - `services/`: all reading and writing of user data (`records.py` saves and validates every kind of record,
   `sessions.py` the timer, `overview.py`/`lookup.py` the read models).
+- `services/career/`: the career profile in RenderCV's shape and its projection onto a CV (`profile.py`), the
+  career tracks (`tracks.py`), and what the career tools may read of the study data (`sharing.py`). See
+  [career-plan.md](career-plan.md).
 - `render.py`: note Markdown → HTML on the server: LaTeX maths as MathML (latex2mathml, with TeX spacing fixes),
   highlighted code (Pygments), foldable solutions, figure slots; then an allow-list sanitizer (nh3).
 - `figures.py`: sends new ```` ```tikz ```` blocks to the renderer when a note is saved or previewed, stores each
@@ -53,8 +56,9 @@ long is stopped by killing the worker. `svg.js` turns text into outlines and cle
 Only the web app calls it, with a shared secret.
 
 **Claude plugin** (`plugins/pomodoro`, listed by `.claude-plugin/marketplace.json`). The connector's address plus
-five skills: Markdown instructions that tell Claude how to use the tools for a task (setting up a semester,
-tutoring, planning the day, the weekly review, research projects). No code runs on the user's computer.
+six skills: Markdown instructions that tell Claude how to use the tools for a task (setting up a semester,
+tutoring, planning the day, the weekly review, research projects, building the career profile). No code runs on
+the user's computer.
 
 ## Requests in a sentence each
 

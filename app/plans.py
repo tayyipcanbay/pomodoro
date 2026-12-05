@@ -37,18 +37,36 @@ def of(user: User) -> Plan:
 # the row. (Counting only notes and log entries left papers, courses and the rest unlimited.)
 _NOT_CONTENT = {"oauth_codes", "oauth_grants", "invites"}
 
+# Tables holding a blob. Postgres's text form of a blob is its hex, twice its real size, and casting it on
+# every save is the expensive part — so the blob is left out of the row cast and a column holding its real
+# byte count is added instead. Each entry is table name -> (blob column, byte-count column).
+_SIZED: dict[str, tuple[str, str]] = {}
+
+
+def _table_bytes(table) -> str:
+    """One SELECT that measures what this table holds for :uid."""
+    sized = _SIZED.get(table.name)
+    if sized is None:
+        measured = "octet_length(t::text)"
+    else:
+        blob, counted = sized
+        rest = ", ".join(f"t.{c.name}" for c in table.c if c.name != blob)
+        measured = f"octet_length(ROW({rest})::text) + coalesce(t.{counted}, 0)"
+    return f"SELECT coalesce(sum({measured}), 0) FROM {table.name} t WHERE t.user_id = :uid"  # noqa: S608 - our own model names only, the user id is bound  # nosec B608
+
 
 def text_bytes(db: DB, user: User) -> int:
-    """Bytes of everything the user has stored."""
+    """Bytes of everything the user has stored, in one round trip.
+
+    One query, not one per table: records.save measures this twice for text-heavy kinds, so the cost is paid
+    on every write and grows with the number of tables.
+    """
     from app.models import Base
-    total = 0
-    for table in Base.metadata.sorted_tables:
-        if "user_id" not in table.c or table.name in _NOT_CONTENT:
-            continue
-        # Table names come from our own models, never from input.
-        query = f"SELECT coalesce(sum(octet_length(t::text)), 0) FROM {table.name} t WHERE t.user_id = :uid"  # noqa: S608  # nosec B608
-        total += db.execute(text(query), {"uid": user.id}).scalar_one()
-    return int(total)
+    parts = [_table_bytes(t) for t in Base.metadata.sorted_tables
+             if "user_id" in t.c and t.name not in _NOT_CONTENT]
+    query = " UNION ALL ".join(f"({p})" for p in parts)
+    total = f"SELECT coalesce(sum(x), 0) FROM ({query}) AS per_table(x)"  # noqa: S608 - built from _table_bytes, our own model names only  # nosec B608
+    return int(db.execute(text(total), {"uid": user.id}).scalar_one())
 
 
 def ensure_room(db: DB, user: User) -> None:

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Sharing · Pomodoro{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>What Claude may read for career work</h1>
+  <p class="sub">Nothing is shared until you say so.</p>
+</div>
+
+<div class="grid2">
+<section class="card">
+  <h2>Categories</h2>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% elif saved %}<p class="saved" role="status">Saved.</p>{% endif %}
+  <form method="post" class="form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% for c in categories %}
+      <label class="check"><input type="checkbox" name="share" value="{{ c.category }}" {% if c.shared %}checked{% endif %}>
+        {{ c.label }}</label>
+    {% endfor %}
+    <div><button class="btn" type="submit">Save</button></div>
+  </form>
+</section>
+
+<aside class="card">
+  <h2>What this does, and what it doesn't</h2>
+  <p class="tight">These switches decide what the <strong>career tools</strong> hand to Claude: what the
+    career assistant reads by default, and what it may draw on in a CV, a cover letter or a match rating. A
+    category that is off is named in the answer as off, so Claude can tell you rather than guess.</p>
+  <p class="tight"><strong>They are not a wall around your study data.</strong> One Claude connection has one
+    key to your account, so if you ask Claude in that same chat about your grades or a note, it can still
+    look them up with the study tools — exactly as it does when you're studying. That's your data and your
+    question.</p>
+  <p class="tight">So: think of these as "work from this by default", not "Claude can never see this". If you
+    want something genuinely out of reach, don't connect it, or delete it.</p>
+  <p class="tight"><a href="{{ url_for('views.settings') }}#claude">Disconnect Claude entirely</a></p>
+</aside>
+</div>
+{% endblock %}

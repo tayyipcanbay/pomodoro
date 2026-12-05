@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit' if entry else 'Add' }} an entry · Pomodoro{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ 'Edit' if entry else 'Add' }} an entry</h1>
+  <p class="sub">In <a href="{{ url_for('career.profile') }}#s-{{ section.id }}">{{ section.name }}</a></p>
+</div>
+<section class="card">
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" class="form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ back }}">
+    {% for name, label in fields %}
+      {% if name in ('start_date', 'end_date') %}
+        {% if name == 'start_date' %}<div class="two">{% endif %}
+        <label>{{ label }}<input class="input" type="date" name="{{ name }}" value="{{ v[name] or '' }}"></label>
+        {% if name == 'end_date' %}</div>{% endif %}
+      {% elif name == 'summary' %}
+        <label>{{ label }} <span class="help">Markdown is fine.</span>
+          <textarea class="input" name="summary" maxlength="50000">{{ v[name] or '' }}</textarea></label>
+      {% elif name == 'highlights' %}
+        <label>{{ label }} <span class="help">One per line. These become the bullet points on a CV.</span>
+          <textarea class="input" name="highlights" maxlength="50000">{{ v[name] or '' }}</textarea></label>
+      {% elif name == 'date_text' %}
+        <label>{{ label }} <span class="help">Only when the dates above won't do, e.g. "Summer 2025".</span>
+          <input class="input" name="date_text" maxlength="100" value="{{ v[name] or '' }}"></label>
+      {% else %}
+        <label>{{ label }}<input class="input" name="{{ name }}" maxlength="300" value="{{ v[name] or '' }}"></label>
+      {% endif %}
+    {% endfor %}
+    <label>What backs this <span class="help">A repository, a grade, a reference, a payslip. For you and for
+        honesty checks — never printed on a CV.</span>
+      <textarea class="input small" name="evidence" maxlength="50000">{{ v.evidence or '' }}</textarea></label>
+    <label>On a CV
+      <select class="input" name="visibility">
+        {% for x in visibilities %}
+        <option value="{{ x }}" {% if (v.visibility or 'always') == x %}selected{% endif %}>
+          {{ {'always': 'Always include it', 'ask': 'Ask me each time', 'hidden': 'Never include it'}[x] }}
+        </option>
+        {% endfor %}
+      </select></label>
+    <div class="actions">
+      <button class="btn" type="submit">Save</button>
+      <a class="btn btn-quiet" href="{{ back }}">Cancel</a>
+      {% if entry %}<a class="delete-link" href="{{ url_for('career.delete_entry', eid=entry.id, next=back) }}">Delete</a>{% endif %}
+    </div>
+  </form>
+</section>
+{% endblock %}

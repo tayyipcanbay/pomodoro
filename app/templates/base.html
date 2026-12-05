@@ -23,6 +23,7 @@
       <a href="{{ url_for('views.research') }}" {% if here in ('views.research', 'views.project', 'views.papers') %}aria-current="page"{% endif %}>Research</a>
       <a href="{{ url_for('notes.index') }}" {% if here.startswith('notes.') or here == 'views.note' %}aria-current="page"{% endif %}>Notes</a>
       <a href="{{ url_for('views.log') }}" {% if here == 'views.log' %}aria-current="page"{% endif %}>Log</a>
+      <a href="{{ url_for('career.index') }}" {% if here.startswith('career.') %}aria-current="page"{% endif %}>Career</a>
     </nav>
     <a class="mini" id="mini" href="{{ url_for('views.home') }}" hidden>
       <span class="mini-dot" aria-hidden="true"></span><span class="mini-phase"></span><span class="mini-clock num"></span>

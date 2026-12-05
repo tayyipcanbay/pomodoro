@@ -815,8 +815,17 @@ Each phase is its own branch, passes `make check`, and ends with a summary. Noth
   `get_career_context`, and the new `delete_records` kinds. `get_career_overview` lands here in its
   profile-and-tracks form and grows in 1b. Tool descriptions dry-run through `scripts/check_skills.py`.
 - Website: `/career`, `/career/profile`, `/career/tracks`, `/career/sharing`, and the Career tab.
+- Skills: `career-setup`. Not in the original plan, which put every skill in Phase 2 — but
+  `tests/skills/test_plugin.py::test_every_write_tool_is_covered_by_some_skill` requires that every `save_*`
+  tool be explained by some skill, and that rule is right: a connector tool nothing explains is a tool Claude
+  uses badly. `career-setup` is written from scratch, so it needs no third-party notices; Phase 2's
+  `career-onboarding` is the adapted, deeper version and brings `THIRD_PARTY_NOTICES.md` with it.
 - Docs: `docs/security.md` gets the career section and the sharing-controls wording (§2.6);
   `docs/architecture.md` gets the service package; `CHANGELOG.md` gets a dated entry.
+
+A second, smaller deviation: `_SIZED` (§2.7) ships here with the mechanism and a test but no entries, because
+its first real consumer is Phase 2's `sent_pdf`. The test drives it with two ordinary columns standing in for
+a blob and its byte count, so the SQL is exercised rather than merely written.
 
 ### Phase 1b — applications tracker and views
 

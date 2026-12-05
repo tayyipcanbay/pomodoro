@@ -103,8 +103,9 @@ def test_full_study_flow(server, make_user):
 
     [tools] = run(lambda: session_call(base, token, [("list_tools", None)]))
     names = {t.name for t in tools.tools}
-    assert {"get_overview", "plan_sessions", "save_courses", "save_log_entries", "review_topic", "delete_records"} <= names
-    assert len(names) == 28
+    assert {"get_overview", "plan_sessions", "save_courses", "save_log_entries", "review_topic", "delete_records",
+            "get_career_overview", "save_career_entries", "get_career_context"} <= names
+    assert len(names) == 36
     delete_tool = next(t for t in tools.tools if t.name == "delete_records")
     assert delete_tool.annotations.destructive_hint is True
 

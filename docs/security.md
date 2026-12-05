@@ -78,6 +78,29 @@ Report problems privately: [SECURITY.md](../SECURITY.md).
   store a link from one user's row to another's. `tests/test_schema.py` checks this at the database level.
 - Deleting an account deletes every row the user owns (`ON DELETE CASCADE`) and their connector access.
 
+### Career data (`app/services/career/`)
+
+Career data is personal data, and some of it is about other people (an application's contacts). It follows the
+same rules as everything else — `user_id` on every table, `owned_fk` on every link, covered by the export and
+by account deletion, counted against the plan's storage, never written to a log — plus one of its own:
+
+**The career sharing controls decide what the career tools return. They are not a wall around the study data.**
+One Claude connection holds one OAuth grant with one scope, so any skill in the same conversation can still
+call `get_course` or `get_note` directly, exactly as the study skills do.
+
+What they do prevent: a career skill sweeping grades, notes and the work log into a cover letter or an
+evaluation by default. Every category is off until the user turns it on, and only the website turns one on —
+the connector's `save_career_profile` takes a model that has no switches on it (`CareerHeaderIn`), so a tool
+call has nothing to set. `get_career_context` returns only the permitted categories and names the rest as
+switched off, and the career write paths may cite only a category that is on.
+
+What they do not prevent: the user asking Claude for their grades directly, in the same chat, and Claude
+answering. That is their own data and their own request. The page says so in those words, so nobody mistakes
+a default for a boundary.
+
+A profile entry also carries a visibility: `hidden` never reaches a generated CV, and `ask` only with the
+user's explicit OK for that application.
+
 ### Claude connector (`app/oauth.py`, `app/mcp_server.py`)
 
 - OAuth 2.1 authorization server with PKCE S256 required. Dynamic client registration accepts only Claude's
@@ -96,12 +119,14 @@ Report problems privately: [SECURITY.md](../SECURITY.md).
 
 ### Claude plugin (`plugins/pomodoro`)
 
-- Contains no code: a manifest with the connector's address and five Markdown skills.
+- Contains no code: a manifest with the connector's address and six Markdown skills.
 - Every change is checked: Agent Skills format, every tool a skill mentions exists with the arguments it uses,
   and NVIDIA SkillSpector (static analysis: prompt injection, exfiltration, hidden instructions, Unicode tricks,
   YARA rules). The CI gate fails on any finding of medium severity or above, or anything short of full coverage.
 - The skills tell Claude to ask before deleting, never to tick the user's goals, and (study-setup) to check which
-  account the connector is signed in to before saving.
+  account the connector is signed in to before saving. The career skills carry two more: never submit an
+  application or send anything on the user's behalf, and never invent, round or inflate a fact about them —
+  a missing one is asked for.
 
 ### Figure renderer (`renderer/`)
 
