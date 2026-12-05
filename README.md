@@ -24,13 +24,13 @@ This repository holds all of it:
 
 ## Run it on your computer
 
-You need **Docker**, or Python 3.12+, Node 20+ and PostgreSQL 14+.
+You need **Docker**, or Python 3.13, Node 20+ and PostgreSQL 14+.
 
 **Option A: everything in Docker**
 
 ```bash
 git clone https://github.com/tayyipcanbay/pomodoro.git && cd pomodoro
-make env                          # .env with fresh random secrets (python3 scripts/make_env.py without make)
+make env                          # .env with fresh random secrets (python3.13 scripts/make_env.py without make)
 docker compose up --build         # database, figure renderer and the site
 ```
 
