@@ -24,6 +24,7 @@ from app import oauth
 from app.db import SessionLocal
 from app.models import Course, Project, Topic, User
 from app.services import lookup, overview as O, records as R, sessions as S
+from app.services.career import overview as CO, profile as CP, sharing as CS
 from app.services.common import Invalid, NotFound, owned
 
 log = logging.getLogger("pomodoro.mcp")
@@ -70,7 +71,18 @@ How to work with it:
 - The user can also add, edit and delete everything on the website themselves (courses, topics, deadlines,
   milestones, papers, experiments, log entries …), and start quick sessions without planning (titled "Quick focus"
   until renamed). Read the current state before changing something, and don't undo their edits.
-- Ask the user before delete_records."""
+- Ask the user before delete_records.
+
+Career (applications and the career profile):
+- Start with get_career_overview. The career profile is the user's background in RenderCV's shape: a header
+  plus named sections (Education, Experience, Projects, Skills …), each holding entries of one entry type.
+  A tailored CV is a filtered, reworded copy of it, so the profile is where a fact belongs.
+- Write only what the user actually told you. Never round a date, promote a job title, invent a highlight or
+  fill a gap with something plausible: ask instead. Put what backs a claim in an entry's 'evidence'.
+- get_career_context returns the study data the user has shared with career work (courses, topics, notes,
+  projects, log). Every category is off until they turn it on, and the answer names what was left out. If
+  you need a category that is off, say so and let them decide.
+- Never submit an application, send an email or fill in a form on the user's behalf. You prepare; they send."""
 
 
 # ---------- auth ----------
@@ -249,6 +261,51 @@ def build(public_url: str) -> MCPServer:
                 result = S.add_goal(db, user, session_id, S.GoalIn(text=text))
             return result
 
+    # ---------- career ----------
+
+    @tool(READ, "Career overview")
+    def get_career_overview() -> dict:
+        """Start career work here: the career profile and how complete it is, the active tracks and which of
+        their preferences are still unanswered, which categories of study data are shared, and one suggested
+        next step."""
+        with user_db() as (db, user):
+            return CO.overview(db, user)
+
+    @tool(READ, "Career profile")
+    def get_career_profile() -> dict:
+        """The full career profile: the header, and every section with its entries (dates, highlights,
+        evidence, visibility). This is what a tailored CV is filtered from."""
+        with user_db() as (db, user):
+            return {"profile": CP.as_dict(CP.get(db, user)), "sections": CP.sections(db, user),
+                    "entry_types": CP.LABEL}
+
+    @tool(READ, "Shared study data")
+    def get_career_context(categories: Annotated[list[Literal["courses", "topics", "notes", "projects", "log"]] | None,
+                                                 Field(description="Leave out for everything that is shared")] = None) -> dict:
+        """The study data the user has shared with career work: courses and grades, topics, the notes list,
+        projects and papers, the work log. Everything is off until the user turns it on, and the answer always
+        says which categories were left out. If a category is off and you need it, say so and let the user
+        decide; don't look for it elsewhere."""
+        with user_db() as (db, user):
+            return CS.context(db, user, categories)
+
+    @tool(WRITE, "Save career profile")
+    def save_career_profile(profile: R.CareerProfileIn) -> dict:
+        """The career header (name, headline, summary, contact details, links) and the five sharing switches.
+        Text fields replace what was there, so read get_career_profile first and keep what still holds.
+        Only the user decides a sharing switch: ask before turning one on."""
+        with user_db() as (db, user):
+            return R.save_career_profile(db, user, profile)
+
+    @tool(WRITE, "Start the career profile")
+    def start_career_profile() -> dict:
+        """Give an empty career profile the usual sections (Education, Experience, Projects, Skills,
+        Languages, Certificates, Publications, Awards, Volunteering) so onboarding has somewhere to put
+        things. Does nothing once any section exists. Rename, reorder and add with save_career_sections."""
+        with user_db() as (db, user):
+            made = CP.ensure_starter_sections(db, user)
+            return {"created": len(made), "sections": CP.sections(db, user)}
+
     # ---------- profile ----------
 
     @tool(WRITE, "Save profile")
@@ -299,6 +356,20 @@ def build(public_url: str) -> MCPServer:
     save_tool("log_entry", R.LogIn, "Save log entries",
               "What was done: study work, mock exams (score_pct), meetings, decisions, experiments. "
               "Set reviewed=true once gone through with the user.")
+    save_tool("career_section", R.CareerSectionIn, "Save career sections",
+              "Sections of the career profile, each holding entries of one RenderCV entry type "
+              "(education, experience, normal, publication, one_line, bullet, text). Use the user's own "
+              "wording for the name; reorder with position; hidden keeps a section out of every CV.")
+    save_tool("career_entry", R.CareerEntryIn, "Save career entries",
+              "Entries of the career profile: degrees, jobs, projects, skills, languages, certificates, "
+              "publications, awards, volunteering (section_id needed to create). Record only what the user "
+              "actually told you: never round a date, promote a title or invent a highlight. Put what backs "
+              "a claim in 'evidence'. A fact the user is unsure about goes in with visibility 'ask'.")
+    save_tool("career_track", R.CareerTrackIn, "Save career tracks",
+              "The one to three directions the user is applying in, each with its preferences: roles, "
+              "fields, seniority, locations, remote, start dates, salary range, work permit, languages, "
+              "company types. 'work_permit' is the user's own situation in their own words: ask for it, "
+              "never infer it from their nationality, name or where they study.")
 
     @tool(WRITE, "Record a topic review")
     def review_topic(topic_id: str, mastery: Annotated[int, Field(ge=0, le=3)],
@@ -312,10 +383,11 @@ def build(public_url: str) -> MCPServer:
 
     @tool(DELETE, "Delete records")
     def delete_records(kind: Literal["term", "requirement", "course", "topic", "note", "deadline", "project", "milestone",
-                                     "paper", "experiment", "log_entry", "session", "goal", "target"],
+                                     "paper", "experiment", "log_entry", "session", "goal", "target",
+                                     "career_section", "career_entry", "career_track"],
                        ids: Annotated[list[str], Field(min_length=1, max_length=R.MAX_ITEMS)]) -> dict:
         """Delete records for good. Deleting a course also deletes its topics and notes; a project its milestones,
-        experiments and notes. Ask the user first."""
+        experiments and notes; a career section its entries. Ask the user first."""
         with user_db() as (db, user):
             return {"deleted": R.delete(db, user, kind, ids)}
 

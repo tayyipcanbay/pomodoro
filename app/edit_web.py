@@ -24,9 +24,9 @@ from app import colors
 from app.auth import login_required, safe_next
 from app.db import get_db
 from app.models import (
-    COURSE_MODE, COURSE_STATUS, DEADLINE_STATUS, DEADLINE_TYPE, EXAM_TYPE, EXPERIMENT_STATUS, LEVEL, LOG_STATUS, LOG_TYPE,
-    MILESTONE_STATUS, PAPER_STATUS, PROJECT_KIND, PROJECT_STATUS, Course, Milestone, Project, Requirement, Term,
-    Topic, User,
+    CAREER_ENTRY_TYPE, COURSE_MODE, COURSE_STATUS, DEADLINE_STATUS, DEADLINE_TYPE, EXAM_TYPE, EXPERIMENT_STATUS,
+    LEVEL, LOG_STATUS, LOG_TYPE, MILESTONE_STATUS, PAPER_STATUS, PROJECT_KIND, PROJECT_STATUS, REMOTE_PREF,
+    SALARY_PERIOD, CareerSection, Course, Milestone, Project, Requirement, Term, Topic, User,
 )
 from app.services import records as R
 from app.services.common import Invalid, NotFound, owned
@@ -40,7 +40,7 @@ bp = Blueprint("edit", __name__, url_prefix="/edit")
 class F:
     name: str
     label: str
-    kind: str = "text"        # text area md date time int dec select bool ref parent tags links color
+    kind: str = "text"        # text area md date time int dec select bool ref parent tags links langs color
     choices: tuple = ()       # select: allowed values
     ref: str = ""             # ref: course | project | term | requirement
     span: int = 6             # width on a 6-column grid: 2 = a third, 3 = a half, 6 = the whole row
@@ -180,6 +180,35 @@ FORMS: dict[str, Form] = {
         F("next_actions", "Next steps", "area", max=50_000),
         F("body", "Details", "md", max=200_000),
     ]),
+    "career_section": Form("section", [
+        F("name", "Name", span=4, max=120, placeholder="e.g. Projects"),
+        F("entry_type", "What goes in it", "select", CAREER_ENTRY_TYPE, span=2),
+        F("hidden", "Hidden (kept in your profile, never on a CV)", "bool"),
+    ], title_field="name", intro="A section of your CV. Its type decides which fields its entries have.",
+        labels={"education": "Degrees and schools", "experience": "Jobs and roles",
+                "normal": "Dated entries (projects, awards, certificates)", "publication": "Publications",
+                "one_line": "One line each (skills, languages)", "bullet": "Bullet points", "text": "Free text"}),
+    "career_track": Form("career track", [
+        F("name", "Name", span=4, max=120, placeholder="e.g. Quantum software"),
+        F("seniority", "Level", span=2, max=120, placeholder="e.g. working student"),
+        F("roles", "Roles you're after", "area", max=50_000, placeholder="Job titles or programmes, one per line"),
+        F("fields", "Fields", "area", max=50_000),
+        F("locations", "Places", "tags", span=3, help="Separated by commas"),
+        F("remote", "On site or remote", "select", REMOTE_PREF, span=3, blank="Not set"),
+        F("earliest_start", "Could start", "date", span=3),
+        F("latest_start", "Must start by", "date", span=3),
+        F("salary_min", "Pay from", "dec", span=2, lo=0, hi=99_999_999, step="100"),
+        F("salary_max", "Pay to", "dec", span=2, lo=0, hi=99_999_999, step="100"),
+        F("salary_currency", "Currency", span=1, max=3, placeholder="EUR"),
+        F("salary_period", "Per", "select", SALARY_PERIOD, span=1, blank="Not set"),
+        F("languages", "Languages", "langs", help="One per line: the language, a | and your level. Example: German | B2"),
+        F("company_types", "Kinds of employer", "tags", help="Separated by commas, e.g. startup, research institute"),
+        F("work_permit", "Work permit", "area", max=50_000,
+          help="Your own situation, in your own words. Claude never guesses this."),
+        F("notes", "Anything else", "area", max=50_000),
+        F("archived", "Archived (doesn't count toward the limit of three)", "bool"),
+    ], title_field="name",
+        intro="One direction you're applying in. Up to three at a time, each with its own preferences."),
 }
 
 KIND_MODEL = {k: R.KINDS[k].model for k in FORMS}
@@ -194,7 +223,8 @@ QUICK = {
     "project": {"status": PROJECT_STATUS},
     "log_entry": {"reviewed": ("true", "false")},
 }
-MOVABLE = {"milestone": (Milestone, "project_id"), "requirement": (Requirement, None), "topic": (Topic, "course_id")}
+MOVABLE = {"milestone": (Milestone, "project_id"), "requirement": (Requirement, None), "topic": (Topic, "course_id"),
+           "career_section": (CareerSection, None)}
 
 DELETE_WARNING = {
     "course": "Its topics and notes are deleted too. Sessions, log entries and deadlines stay, without the course.",
@@ -207,6 +237,8 @@ DELETE_WARNING = {
     "log_entry": "",
     "milestone": "",
     "deadline": "",
+    "career_section": "Its entries are deleted too.",
+    "career_track": "Your applications stay, just not in a track any more.",
 }
 
 
@@ -250,6 +282,27 @@ def _id_or_none(raw: str):
         raise Invalid("Pick one of the options in the list.") from None
 
 
+def _langs_text(languages) -> str:
+    out = []
+    for x in languages or []:
+        if isinstance(x, dict) and x.get("language"):
+            out.append(f"{x['language']} | {x['level']}" if x.get("level") else x["language"])
+    return "\n".join(out)
+
+
+def _parse_langs(text: str) -> list[dict]:
+    langs = []
+    for line in (text or "").splitlines():
+        language, _, level = line.partition("|")
+        language, level = language.strip(), level.strip()
+        if not language:
+            continue
+        langs.append({"language": language[:60], "level": level[:40]})
+    if len(langs) > 20:
+        raise Invalid("At most 20 languages.")
+    return langs
+
+
 def _links_text(links) -> str:
     out = []
     for l in links or []:
@@ -287,6 +340,8 @@ def form_values(spec: Form, row) -> dict:
             out[f.name] = ", ".join(v or [])
         elif f.kind == "links":
             out[f.name] = _links_text(v)
+        elif f.kind == "langs":
+            out[f.name] = _langs_text(v)
         elif f.kind == "time":
             out[f.name] = v.strftime("%H:%M") if v else ""
         elif f.kind == "dec":
@@ -358,6 +413,8 @@ def to_input(spec: Form, form, creating: bool, kind: str | None = None) -> dict:
             v = [t.strip() for t in raw.split(",") if t.strip()]
         elif f.kind == "links":
             v = _parse_links(raw)
+        elif f.kind == "langs":
+            v = _parse_langs(raw)
         elif f.kind == "color":
             v = raw                      # records.py checks it looks like #3b5b9a
         else:
@@ -408,6 +465,10 @@ def _default_back(kind: str, row=None, data: dict | None = None) -> str:
         return url_for("views.log")
     if kind in ("requirement", "term"):
         return url_for("views.study")
+    if kind == "career_section":
+        return url_for("career.profile")
+    if kind == "career_track":
+        return url_for("career.tracks")
     if kind == "deadline":
         if pick("course_id"):
             return url_for("views.course", cid=pick("course_id"))

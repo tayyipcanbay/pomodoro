@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Career · Pomodoro{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Career</h1>
+  <p class="sub">Your background, the directions you're applying in, and what Claude may read.</p>
+</div>
+
+<p class="callout">{{ d.next_step }}</p>
+
+<div class="grid2">
+<section class="card">
+  <h2>Profile</h2>
+  {% if d.profile_is_empty %}
+    <p class="tight">Nothing in it yet. The quickest way is to let Claude build it: open a chat with the
+      Pomodoro plugin and say what you've done — paste an old CV, your LinkedIn text, a list of projects.
+      It asks about the gaps and writes the profile here.</p>
+    <p class="tight"><a class="btn" href="{{ url_for('career.profile') }}">Set it up by hand</a></p>
+  {% else %}
+    <p class="tight">{{ d.profile.entries }} entries in {{ d.profile.sections }} sections.</p>
+    {% if d.profile.entries_without_evidence %}
+      <p class="tight meta">{{ d.profile.entries_without_evidence }} without a note on what backs them.</p>
+    {% endif %}
+    <p class="tight"><a href="{{ url_for('career.profile') }}">Open the profile</a></p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Tracks</h2>
+  <ul class="list">{% for t in d.tracks %}
+    <li><span class="grow">
+      <span class="title">{{ t.name }}</span>
+      <span class="line">{% if t.seniority %}{{ t.seniority }}{% endif %}{% if t.locations %} · {{ t.locations|join(', ') }}{% endif %}{% if t.remote %} · {{ t.remote|label }}{% endif %}</span>
+    </span><a class="btn btn-quiet" href="{{ url_for('edit.change', kind='career_track', rid=t.id) }}">Edit</a></li>
+  {% else %}<li class="empty">No track yet.</li>{% endfor %}</ul>
+  <p class="tight"><a href="{{ url_for('career.tracks') }}">All tracks</a></p>
+</section>
+</div>
+
+<div class="grid2">
+<section class="card">
+  <h2>What Claude may read</h2>
+  <ul class="list">{% for c in d.sharing %}
+    <li><span class="grow"><span class="title">{{ c.label }}</span></span>
+      <span class="chip">{{ 'Shared' if c.shared else 'Off' }}</span></li>
+  {% endfor %}</ul>
+  <p class="tight"><a href="{{ url_for('career.sharing') }}">Change what's shared</a></p>
+</section>
+
+<section class="card">
+  <h2>Still to answer</h2>
+  <ul class="list">{% for t in d.tracks_missing_preferences %}
+    <li><span class="grow"><span class="title">{{ t.name }}</span>
+      <span class="line">{{ t.missing|join(', ') }}</span></span>
+      <a class="btn btn-quiet" href="{{ url_for('edit.change', kind='career_track', rid=t.id) }}">Fill in</a></li>
+  {% else %}<li class="empty">Nothing outstanding.</li>{% endfor %}</ul>
+</section>
+</div>
+{% endblock %}

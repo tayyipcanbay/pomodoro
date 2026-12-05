@@ -51,7 +51,7 @@
           {% if parents[0] %}<optgroup label="Courses">{% for pv, n in parents[0] %}<option value="{{ pv }}" {% if pv == val %}selected{% endif %}>{{ n }}</option>{% endfor %}</optgroup>{% endif %}
           {% if parents[1] %}<optgroup label="Projects">{% for pv, n in parents[1] %}<option value="{{ pv }}" {% if pv == val %}selected{% endif %}>{{ n }}</option>{% endfor %}</optgroup>{% endif %}
         </select>
-      {% elif f.kind in ('area', 'md', 'links') %}
+      {% elif f.kind in ('area', 'md', 'links', 'langs') %}
         <textarea class="input {{ 'small' if f.kind != 'md' }}" id="{{ id }}" name="{{ f.name }}" maxlength="{{ f.max }}" placeholder="{{ f.placeholder }}">{{ val }}</textarea>
       {% elif f.kind == 'date' %}
         <input class="input" id="{{ id }}" type="date" name="{{ f.name }}" value="{{ val }}">

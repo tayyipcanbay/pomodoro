@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Your details · Pomodoro{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Your details</h1>
+  <p class="sub">What goes at the top of a CV. The email here is the one you want employers to use — it can
+    differ from the one you sign in with.</p></div>
+<section class="card">
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" class="form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="two">
+      <label>Full name<input class="input" name="full_name" maxlength="200" value="{{ v.full_name }}"></label>
+      <label>Headline<input class="input" name="headline" maxlength="200" value="{{ v.headline }}" placeholder="e.g. MSc student, computer science"></label>
+    </div>
+    <div class="two">
+      <label>Email<input class="input" name="email" type="email" maxlength="320" value="{{ v.email }}"></label>
+      <label>Phone<input class="input" name="phone" maxlength="40" value="{{ v.phone }}"></label>
+    </div>
+    <div class="two">
+      <label>Where you are<input class="input" name="location" maxlength="200" value="{{ v.location }}" placeholder="e.g. Hamburg, Germany"></label>
+      <label>Website<input class="input" name="website" maxlength="2000" value="{{ v.website }}" placeholder="https://…"></label>
+    </div>
+    <label>Summary <span class="help">A short paragraph about you. Markdown is fine.</span>
+      <textarea class="input" name="summary" maxlength="50000">{{ v.summary }}</textarea></label>
+    <label>Links <span class="help">One per line: the network, a | and your username. Example: GitHub | your-username</span>
+      <textarea class="input small" name="socials" maxlength="2000">{{ socials_text }}</textarea></label>
+    <div class="actions">
+      <button class="btn" type="submit">Save</button>
+      <a class="btn btn-quiet" href="{{ url_for('career.profile') }}">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

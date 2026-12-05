@@ -17,15 +17,17 @@ from decimal import Decimal
 from typing import Annotated, Any, Callable, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
-from sqlalchemy import delete as sql_delete, inspect
+from sqlalchemy import delete as sql_delete, func, inspect, select
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DB
 
 from app.models import (
-    COURSE_MODE, COURSE_STATUS, DEADLINE_STATUS, DEADLINE_TYPE, EXAM_TYPE, EXPERIMENT_STATUS, GRADE_SCALES, LEVEL,
-    LOG_STATUS, LOG_TYPE, MILESTONE_STATUS, NOTE_KIND, NOTE_STATUS, PAPER_STATUS, PROJECT_KIND, PROJECT_STATUS,
-    TARGET_KIND, TARGET_PERIOD, Course, Deadline, Experiment, Goal, LogEntry, LogTopic, Milestone, Note, NoteTopic, Paper,
-    Project, ProjectPaper, Requirement, Session, Target, Term, Topic, User,
+    CAREER_ENTRY_TYPE, CAREER_VISIBILITY, COURSE_MODE, COURSE_STATUS, DEADLINE_STATUS, DEADLINE_TYPE, EXAM_TYPE,
+    EXPERIMENT_STATUS, GRADE_SCALES, LEVEL, LOG_STATUS, LOG_TYPE, MILESTONE_STATUS, NOTE_KIND, NOTE_STATUS,
+    PAPER_STATUS, PROJECT_KIND, PROJECT_STATUS, REMOTE_PREF, SALARY_PERIOD, TARGET_KIND, TARGET_PERIOD,
+    CareerEntry, CareerSection, CareerTrack, Course, Deadline, Experiment, Goal, LogEntry, LogTopic, Milestone,
+    Note, NoteTopic, Paper, Project, ProjectPaper, Requirement, Session, Target, Term, Topic, User,
 )
 from app.services.common import Invalid, iso, num, owned, today
 from app.services.overview import profile as get_profile
@@ -233,6 +235,104 @@ class TargetIn(Item):
     archived: bool | None = None
 
 
+# ---------- career ----------
+
+Highlights = Annotated[list[Annotated[str, Field(min_length=1, max_length=2000)]], Field(max_length=40)]
+Words = Annotated[list[Annotated[str, Field(min_length=1, max_length=120)]], Field(max_length=30)]
+
+
+class CareerSectionIn(Item):
+    name: Annotated[Name, Field(max_length=120)] | None = Field(None, description="e.g. 'Education', 'Projects'")
+    entry_type: choice(CAREER_ENTRY_TYPE) | None = Field(None, description=(
+        "RenderCV's entry type for every entry in this section: education · experience · normal (projects, "
+        "awards, anything dated with a name) · publication · one_line (skills, languages) · bullet · text"))
+    position: Annotated[int, Field(ge=0, le=100_000)] | None = None
+    hidden: bool | None = Field(None, description="Hidden sections stay in the profile but never reach a CV")
+
+
+class CareerEntryIn(Item):
+    section_id: Id | None = Field(None, description="Required when creating")
+    position: Annotated[int, Field(ge=0, le=100_000)] | None = Field(None, description="Order within the section")
+    title: Annotated[Name, Field(max_length=300)] | None = Field(None, description=(
+        "The entry's main name: the institution, the company, the project or paper title, or a skill group"))
+    subtitle: Annotated[str, Field(max_length=300)] | None = Field(None, description=(
+        "The second line: the field of study, the job title, or the details of a one-line entry"))
+    degree: Annotated[str, Field(max_length=60)] | None = Field(None, description="Education only, e.g. 'BSc'")
+    start_date: date | None = None
+    end_date: date | None = Field(None, description="Leave out while it is still going on")
+    date_text: Annotated[str, Field(max_length=100)] | None = Field(None, description=(
+        "Instead of a date range when one won't do, e.g. 'Summer 2025'"))
+    location: Annotated[str, Field(max_length=200)] | None = None
+    summary: Txt | None = Field(None, description="Markdown")
+    highlights: Highlights | None = Field(None, description="The bullet points, in order. Replaces the old list.")
+    extra: dict | None = Field(None, description=(
+        "Entry-type fields with no column of their own: authors, doi, journal, url for a publication"))
+    evidence: Txt | None = Field(None, description=(
+        "What backs this claim — a repository, a grade, a reference. For the user and for honesty checks; "
+        "never printed on a CV."))
+    visibility: choice(CAREER_VISIBILITY) | None = Field(None, description=(
+        "always (default) · ask (only with the user's OK for that application) · hidden (never on a CV)"))
+
+
+class CareerTrackIn(Item):
+    name: Annotated[Name, Field(max_length=120)] | None = Field(None, description="e.g. 'Quantum software'")
+    position: Annotated[int, Field(ge=0, le=100_000)] | None = None
+    archived: bool | None = Field(None, description="Archived tracks don't count toward the limit of three")
+    roles: Txt | None = Field(None, description="The job titles or programmes aimed at")
+    fields: Txt | None = None
+    seniority: Annotated[str, Field(max_length=120)] | None = None
+    locations: Words | None = None
+    remote: choice(REMOTE_PREF) | None = None
+    earliest_start: date | None = None
+    latest_start: date | None = None
+    salary_min: Annotated[Decimal, Field(ge=0, le=99_999_999)] | None = None
+    salary_max: Annotated[Decimal, Field(ge=0, le=99_999_999)] | None = None
+    salary_currency: Annotated[str, Field(max_length=3)] | None = Field(None, description="ISO code, e.g. EUR")
+    salary_period: choice(SALARY_PERIOD) | None = None
+    work_permit: Txt | None = Field(None, description=(
+        "The user's own situation in their own words. Never guessed, never inferred from anything else."))
+    languages: Annotated[list["LanguageIn"], Field(max_length=20)] | None = None
+    company_types: Words | None = None
+    notes: Txt | None = None
+
+
+class LanguageIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    language: Annotated[str, Field(min_length=1, max_length=60)]
+    level: Annotated[str, Field(max_length=40)] = ""
+
+
+CareerTrackIn.model_rebuild()
+
+SHARING = ("share_courses", "share_topics", "share_notes", "share_projects", "share_log")
+
+
+class CareerProfileIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    full_name: Annotated[str, Field(max_length=200)] | None = None
+    headline: Annotated[str, Field(max_length=200)] | None = Field(None, description="One line, e.g. 'MSc student, computer science'")
+    summary: Txt | None = Field(None, description="Markdown. Replaces the old text.")
+    email: Annotated[str, Field(max_length=320)] | None = Field(None, description="The address to put on a CV")
+    phone: Annotated[str, Field(max_length=40)] | None = None
+    location: Annotated[str, Field(max_length=200)] | None = None
+    website: Url | None = None
+    socials: Annotated[list["SocialIn"], Field(max_length=10)] | None = None
+    share_courses: bool | None = Field(None, description="Let the career tools read courses and grades")
+    share_topics: bool | None = Field(None, description="Let the career tools read topics and mastery")
+    share_notes: bool | None = Field(None, description="Let the career tools read notes")
+    share_projects: bool | None = Field(None, description="Let the career tools read projects and papers")
+    share_log: bool | None = Field(None, description="Let the career tools read the work log")
+
+
+class SocialIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    network: Annotated[str, Field(min_length=1, max_length=40)] = Field(description="e.g. GitHub, LinkedIn, ORCID")
+    username: Annotated[str, Field(min_length=1, max_length=120)]
+
+
+CareerProfileIn.model_rebuild()
+
+
 class ProfileIn(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     institution: Annotated[str, Field(max_length=200)] | None = None
@@ -279,6 +379,23 @@ def _links_to_json(db: DB, user: User, project: Project, extra: dict) -> None:
         project.links = [l.model_dump() if isinstance(l, BaseModel) else l for l in (extra["links"] or [])]
 
 
+MAX_TRACKS = 3
+
+
+def _track_rules(db: DB, user: User, track: CareerTrack, extra: dict) -> None:
+    """At most three tracks going at once. A product limit, not a data one, so it lives here and not in a
+    constraint: archiving a track frees a slot, and the number may well change."""
+    if "languages" in extra:
+        track.languages = [l.model_dump() if isinstance(l, BaseModel) else l for l in (extra["languages"] or [])]
+    if track.archived:
+        return
+    active = db.scalar(select(func.count()).select_from(CareerTrack)
+                       .where(CareerTrack.user_id == user.id, CareerTrack.archived.is_(False),
+                              CareerTrack.id != track.id))
+    if active + 1 > MAX_TRACKS:
+        raise Invalid(f"At most {MAX_TRACKS} career tracks at a time. Archive one first.")
+
+
 KINDS: dict[str, Kind] = {
     "term": Kind(Term, TermIn, ("name",)),
     "requirement": Kind(Requirement, RequirementIn, ("name",)),
@@ -295,6 +412,9 @@ KINDS: dict[str, Kind] = {
     "log_entry": Kind(LogEntry, LogIn, ("title",), refs={"course_id": Course, "project_id": Project, "experiment_id": Experiment},
                       topic_link=(LogTopic, "log_id")),
     "target": Kind(Target, TargetIn, ("kind", "period", "amount")),
+    "career_section": Kind(CareerSection, CareerSectionIn, ("name",)),
+    "career_entry": Kind(CareerEntry, CareerEntryIn, ("section_id", "title"), refs={"section_id": CareerSection}),
+    "career_track": Kind(CareerTrack, CareerTrackIn, ("name",), after=_track_rules, extra=("languages",)),
 }
 
 # Deletable also: sessions and their goals.
@@ -365,6 +485,10 @@ def _save_one(db: DB, user: User, spec: Kind, item: Item) -> dict:
                 v = ""
             elif table.c[k].type.python_type is list:
                 v = []
+            elif isinstance(table.c[k].type, JSONB):
+                # A JSON column's empty value is whatever its default builds: [] for a list, {} for an object.
+                arg = table.c[k].default.arg if table.c[k].default is not None else None
+                v = arg() if callable(arg) else {}
             elif rid is None:
                 continue                      # keep the column default
             else:
@@ -513,6 +637,29 @@ def review_topic(db: DB, user: User, topic_id, mastery: int, weak_point: str | N
 def _timezones() -> frozenset:
     from zoneinfo import available_timezones
     return frozenset(available_timezones())
+
+
+def save_career_profile(db: DB, user: User, data: CareerProfileIn) -> dict:
+    """The career header and the sharing switches. Text fields replace what was there."""
+    from app.services.career import profile as career_profile
+    fields = data.model_dump(exclude_unset=True)
+    socials = fields.pop("socials", None)
+
+    def work():
+        from app import plans
+        plans.ensure_room(db, user)
+        p = career_profile.get(db, user)
+        for k, v in fields.items():
+            if v is None and k not in SHARING:
+                v = ""
+            if v is None:
+                raise Invalid(f"{k} is on or off, not empty.")
+            setattr(p, k, v)
+        if socials is not None:
+            p.socials = [s.model_dump() if isinstance(s, BaseModel) else s for s in socials]
+        db.flush()
+        return career_profile.as_dict(p)
+    return _commit(db, work)
 
 
 def save_profile(db: DB, user: User, data: ProfileIn) -> dict:

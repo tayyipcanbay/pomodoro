@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Career tracks · Pomodoro{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Career tracks</h1>
+  <p class="sub">The directions you're applying in — up to {{ limit }} at a time, each with its own
+    preferences. Applications and openings hang off one of them.</p>
+</div>
+
+<div class="head-row">
+  <p class="meta">{{ active }} of {{ limit }} in use</p>
+  {% if active < limit %}
+    <a class="btn" href="{{ url_for('edit.new', kind='career_track') }}">Add a track</a>
+  {% else %}
+    <span class="meta">Archive one to add another.</span>
+  {% endif %}
+</div>
+
+{% for t in tracks %}
+<section class="card">
+  <div class="head-row">
+    <h2>{{ t.name }}{% if t.archived %} <span class="chip">Archived</span>{% endif %}</h2>
+    <a class="btn btn-quiet" href="{{ url_for('edit.change', kind='career_track', rid=t.id) }}">Edit</a>
+  </div>
+  <ul class="list">
+    {% if t.roles %}<li><span class="grow"><span class="line meta">Roles</span><span class="title">{{ t.roles }}</span></span></li>{% endif %}
+    {% if t.fields %}<li><span class="grow"><span class="line meta">Fields</span><span class="title">{{ t.fields }}</span></span></li>{% endif %}
+    {% if t.seniority %}<li><span class="grow"><span class="line meta">Level</span><span class="title">{{ t.seniority }}</span></span></li>{% endif %}
+    {% if t.locations or t.remote %}<li><span class="grow"><span class="line meta">Where</span>
+      <span class="title">{{ t.locations|join(', ') }}{% if t.locations and t.remote %} · {% endif %}{{ t.remote|label if t.remote }}</span></span></li>{% endif %}
+    {% if t.earliest_start or t.latest_start %}<li><span class="grow"><span class="line meta">When</span>
+      <span class="title">{% if t.earliest_start %}from {{ t.earliest_start|dmy }}{% endif %}
+        {%- if t.latest_start %} until {{ t.latest_start|dmy }}{% endif %}</span></span></li>{% endif %}
+    {% if t.salary_min is not none or t.salary_max is not none %}<li><span class="grow"><span class="line meta">Pay</span>
+      <span class="title">{{ t.salary_min|n if t.salary_min is not none }}{% if t.salary_min is not none and t.salary_max is not none %}–{% endif %}{{ t.salary_max|n if t.salary_max is not none }}
+        {{ t.salary_currency }}{% if t.salary_period %} per {{ t.salary_period }}{% endif %}</span></span></li>{% endif %}
+    {% if t.languages %}<li><span class="grow"><span class="line meta">Languages</span>
+      <span class="title">{% for l in t.languages %}{{ l.language }}{% if l.level %} ({{ l.level }}){% endif %}{{ ', ' if not loop.last }}{% endfor %}</span></span></li>{% endif %}
+    {% if t.company_types %}<li><span class="grow"><span class="line meta">Employers</span><span class="title">{{ t.company_types|join(', ') }}</span></span></li>{% endif %}
+    {% if t.work_permit %}<li><span class="grow"><span class="line meta">Work permit</span><span class="title">{{ t.work_permit }}</span></span></li>{% endif %}
+  </ul>
+  {% if t.notes %}<div class="prose small-prose">{{ t.notes|md }}</div>{% endif %}
+</section>
+{% else %}
+<section class="card">
+  <h2>No tracks yet</h2>
+  <p class="tight">A track is one direction you're applying in — a kind of role, in a field, at a level. Most
+    people have two or three at once. Claude can agree them with you and fill in the preferences, or add one
+    here.</p>
+</section>
+{% endfor %}
+
+{% if missing %}
+<section class="card">
+  <h2>Still to answer</h2>
+  <ul class="list">{% for t in missing %}
+    <li><span class="grow"><span class="title">{{ t.name }}</span><span class="line">{{ t.missing|join(', ') }}</span></span>
+      <a class="btn btn-quiet" href="{{ url_for('edit.change', kind='career_track', rid=t.id) }}">Fill in</a></li>
+  {% endfor %}</ul>
+</section>
+{% endif %}
+{% endblock %}

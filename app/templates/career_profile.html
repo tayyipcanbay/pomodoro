@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Career profile · Pomodoro{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Career profile</h1>
+  <p class="sub">Everything a CV could be built from. A tailored CV is a filtered copy of this, so a fact
+    belongs here once.</p>
+</div>
+
+<section class="card">
+  <h2>You</h2>
+  {% if request.args.get('saved') %}<p class="saved" role="status">Saved.</p>{% endif %}
+  <ul class="list">
+    <li><span class="grow"><span class="title">{{ p.full_name or 'No name yet' }}</span>
+      <span class="line">{{ p.headline or 'No headline' }}{% if p.location %} · {{ p.location }}{% endif %}</span></span>
+      <a class="btn btn-quiet" href="{{ url_for('career.header') }}">Edit</a></li>
+  </ul>
+  {% if p.summary %}<div class="prose small-prose">{{ p.summary|md }}</div>{% endif %}
+</section>
+
+{% if not sections %}
+  <section class="card">
+    <h2>No sections yet</h2>
+    <p class="tight">Start with the usual ones and change them as you like, or add your own.</p>
+    <form method="post" action="{{ url_for('career.start_profile') }}" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn" type="submit">Add the usual sections</button>
+    </form>
+    <p class="tight"><a href="{{ url_for('edit.new', kind='career_section') }}">Add one section</a></p>
+  </section>
+{% else %}
+  <div class="head-row">
+    <p class="meta">{{ counts.entries }} entries in {{ counts.sections }} sections</p>
+    <a class="btn btn-quiet" href="{{ url_for('edit.new', kind='career_section') }}">Add a section</a>
+  </div>
+
+  {% for s in sections %}
+  <section class="card" id="s-{{ s.id }}">
+    <div class="head-row">
+      <h2>{{ s.name }}
+        {% if s.hidden %}<span class="chip">Hidden</span>{% endif %}
+        <span class="meta">{{ labels[s.entry_type] }}</span></h2>
+      <span class="row-tools">
+        <form method="post" action="{{ url_for('edit.quick_set', kind='career_section', rid=s.id) }}" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="link" type="submit" name="move" value="up" title="Move up">↑</button>
+        </form>
+        <form method="post" action="{{ url_for('edit.quick_set', kind='career_section', rid=s.id) }}" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="link" type="submit" name="move" value="down" title="Move down">↓</button>
+        </form>
+        <a class="btn btn-quiet" href="{{ url_for('edit.change', kind='career_section', rid=s.id) }}">Edit</a>
+        <a class="btn btn-quiet" href="{{ url_for('career.new_entry', sid=s.id) }}">Add an entry</a>
+      </span>
+    </div>
+    <ul class="list">{% for e in s.entries %}
+      <li>
+        <span class="grow">
+          <span class="title">{{ e.title }}{% if e.visibility != 'always' %} <span class="chip">{{ 'Ask first' if e.visibility == 'ask' else 'Hidden' }}</span>{% endif %}</span>
+          <span class="line">
+            {%- if e.subtitle %}{{ e.subtitle }}{% endif -%}
+            {%- if e.degree %} · {{ e.degree }}{% endif -%}
+            {%- if e.date_text %} · {{ e.date_text }}
+            {%- elif e.start_date %} · {{ e.start_date|dmy }}–{{ e.end_date|dmy if e.end_date else 'now' }}{% endif -%}
+            {%- if e.location %} · {{ e.location }}{% endif -%}
+          </span>
+          {% if e.highlights %}<span class="line meta">{{ e.highlights|length }} bullet point{{ '' if e.highlights|length == 1 else 's' }}{% if not e.evidence %} · no evidence noted{% endif %}</span>{% endif %}
+        </span>
+        <a class="btn btn-quiet" href="{{ url_for('career.change_entry', eid=e.id) }}">Edit</a>
+      </li>
+    {% else %}<li class="empty">Nothing in this section yet.</li>{% endfor %}</ul>
+  </section>
+  {% endfor %}
+{% endif %}
+{% endblock %}

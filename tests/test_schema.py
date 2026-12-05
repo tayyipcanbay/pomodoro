@@ -6,8 +6,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.db import SessionLocal
-from app.models import (Course, Deadline, Goal, Interval, LogEntry, LogTopic, Milestone, Note, Paper, Project,
-                        ProjectPaper, Requirement, Session, Topic, User)
+from app.models import (CareerEntry, CareerSection, Course, Deadline, Goal, Interval, LogEntry, LogTopic, Milestone,
+                        Note, Paper, Project, ProjectPaper, Requirement, Session, Topic, User)
 
 
 @pytest.fixture
@@ -60,6 +60,23 @@ def test_goals_and_topic_links_stay_inside_user(two_users):
     refused(LogTopic(user_id=b, log_id=log_b, topic_id=topic_a))
 
 
+def test_career_entries_stay_inside_their_owner(two_users):
+    a, b = two_users
+    [section_b] = add(CareerSection(user_id=b, name="Experience", entry_type="experience"))
+    refused(CareerEntry(user_id=a, section_id=section_b, title="sneaky"))
+    [section_a] = add(CareerSection(user_id=a, name="Experience", entry_type="experience"))
+    refused(CareerEntry(user_id=b, section_id=section_a, title="sneaky the other way"))
+
+
+def test_deleting_a_career_section_takes_its_entries(two_users):
+    a, _ = two_users
+    [s] = add(CareerSection(user_id=a, name="Projects", entry_type="normal"))
+    add(CareerEntry(user_id=a, section_id=s, title="Flight logger"))
+    with SessionLocal() as db:
+        db.delete(db.get(CareerSection, s)); db.commit()
+        assert db.scalars(select(CareerEntry)).all() == []
+
+
 def test_course_or_project_not_both(two_users):
     a, _ = two_users
     [c] = add(Course(user_id=a, name="c"))
@@ -70,6 +87,8 @@ def test_course_or_project_not_both(two_users):
 
 @pytest.mark.parametrize("row", [
     lambda u: Course(user_id=u, name="c", status="finished"),
+    lambda u: CareerSection(user_id=u, name="s", entry_type="curriculum_vitae"),
+    lambda u: CareerEntry(user_id=u, section_id=None, title="t"),
     lambda u: Topic(user_id=u, course_id=None, name="t"),
     lambda u: Session(user_id=u, title="x", planned_on=date.today(), focus_min=0),
     lambda u: Session(user_id=u, title="x", planned_on=date.today(), rounds=2, rounds_done=3),

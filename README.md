@@ -10,7 +10,7 @@ This repository holds all of it:
 |---|---|
 | `app/` | The website (Flask) and the **Claude connector**: an MCP server at `/mcp` with its own OAuth 2.1 server |
 | `renderer/` | The **figure renderer**: a small Node service that draws TikZ / pgfplots from notes as SVG |
-| `plugins/pomodoro/` | The **Claude plugin**: the connector plus five skills (study setup, study coach, focus sessions, weekly review, research) |
+| `plugins/pomodoro/` | The **Claude plugin**: the connector plus six skills (study setup, study coach, focus sessions, weekly review, research, career setup) |
 | `.claude-plugin/` | The plugin marketplace, so Claude can install the plugin straight from this repository |
 | `migrations/` | Database schema (Alembic) |
 | `tests/` | Unit tests, browser tests (`tests/e2e`) and plugin checks (`tests/skills`) |

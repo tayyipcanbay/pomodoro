@@ -74,6 +74,12 @@ PLAN = ("basic", "plus")
 TARGET_KIND = ("focus_minutes", "active_days", "sessions_done")
 TARGET_PERIOD = ("day", "week")
 NOTE_STATUS = ("draft", "reviewed")
+# Career. Entry types are RenderCV's (https://docs.rendercv.com): a section holds entries of one type.
+CAREER_ENTRY_TYPE = ("education", "experience", "normal", "publication", "one_line", "bullet", "text")
+# hidden never reaches a generated CV; ask only with the user's OK for that application.
+CAREER_VISIBILITY = ("always", "ask", "hidden")
+REMOTE_PREF = ("onsite", "hybrid", "remote", "any")
+SALARY_PERIOD = ("year", "month", "week", "day", "hour")
 
 
 # ---------- shared column sets ----------
@@ -576,6 +582,107 @@ class OAuthGrant(Base):
     rotated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+# ---------- career ----------
+
+class CareerProfile(Stamped, Base):
+    """The user's career background, shaped like a RenderCV CV header. One per user, like Profile.
+
+    No id and no owner_key(): nothing points at this table, the user_id is the key.
+    """
+    __tablename__ = "career_profiles"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    full_name: Mapped[str] = mapped_column(String(200), default="")
+    headline: Mapped[str] = mapped_column(String(200), default="")
+    summary: Mapped[str] = mapped_column(Text, default="")          # Markdown
+    email: Mapped[str] = mapped_column(String(320), default="")     # the address on the CV, not the sign-in one
+    phone: Mapped[str] = mapped_column(String(40), default="")
+    location: Mapped[str] = mapped_column(String(200), default="")
+    website: Mapped[str] = mapped_column(Text, default="")
+    socials: Mapped[list] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
+    # What the career tools may read of the study data. All off until the user says otherwise. These bound what
+    # the career tools return; they are not a wall around the data (docs/security.md).
+    share_courses: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    share_topics: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    share_notes: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    share_projects: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    share_log: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    onboarded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class CareerSection(Owned, Base):
+    """One section of the CV ("Education", "Projects"), holding entries of a single RenderCV entry type."""
+    __tablename__ = "career_sections"
+    __table_args__ = (
+        owner_key(),
+        UniqueConstraint("user_id", "name"),
+        one_of("entry_type", CAREER_ENTRY_TYPE),
+    )
+
+    name: Mapped[str] = mapped_column(String(120))
+    entry_type: Mapped[str] = mapped_column(String(20), default="normal")
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class CareerEntry(Owned, Base):
+    """One entry in a section. The columns cover what we filter and sort on; the rest is JSON, because
+    RenderCV's entry types do not share a field list."""
+    __tablename__ = "career_entries"
+    __table_args__ = (
+        owned_fk("section_id", "career_sections", "CASCADE"),
+        one_of("visibility", CAREER_VISIBILITY),
+        Index(None, "user_id", "section_id"),
+    )
+
+    section_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    title: Mapped[str] = mapped_column(String(300))                 # institution / company / name / label
+    subtitle: Mapped[str] = mapped_column(String(300), default="")  # area / position / details
+    degree: Mapped[str] = mapped_column(String(60), default="")
+    start_date: Mapped[date | None] = mapped_column(Date)
+    end_date: Mapped[date | None] = mapped_column(Date)
+    date_text: Mapped[str] = mapped_column(String(100), default="")  # when a range won't do: "Summer 2025"
+    location: Mapped[str] = mapped_column(String(200), default="")
+    summary: Mapped[str] = mapped_column(Text, default="")           # Markdown
+    highlights: Mapped[list] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
+    extra: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=text("'{}'::jsonb"))
+    evidence: Mapped[str] = mapped_column(Text, default="")          # what backs this claim
+    visibility: Mapped[str] = mapped_column(String(10), default="always")
+
+
+class CareerTrack(Owned, Base):
+    """One direction the user is applying in, with the preferences that go with it. At most three active."""
+    __tablename__ = "career_tracks"
+    __table_args__ = (
+        owner_key(),
+        UniqueConstraint("user_id", "name"),
+        one_of("remote", REMOTE_PREF, nullable=True),
+        one_of("salary_period", SALARY_PERIOD, nullable=True),
+        CheckConstraint("salary_min IS NULL OR salary_min >= 0", name="salary_min"),
+        CheckConstraint("salary_max IS NULL OR salary_max >= 0", name="salary_max"),
+    )
+
+    name: Mapped[str] = mapped_column(String(120))
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    roles: Mapped[str] = mapped_column(Text, default="")
+    fields: Mapped[str] = mapped_column(Text, default="")
+    seniority: Mapped[str] = mapped_column(String(120), default="")
+    locations: Mapped[list] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
+    remote: Mapped[str | None] = mapped_column(String(10))
+    earliest_start: Mapped[date | None] = mapped_column(Date)
+    latest_start: Mapped[date | None] = mapped_column(Date)
+    salary_min: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    salary_max: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    salary_currency: Mapped[str] = mapped_column(String(3), default="")
+    salary_period: Mapped[str | None] = mapped_column(String(10))
+    work_permit: Mapped[str] = mapped_column(Text, default="")       # the user's own situation, in their words
+    languages: Mapped[list] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
+    company_types: Mapped[list] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
+    notes: Mapped[str] = mapped_column(Text, default="")
 
 
 class Target(Owned, Base):
