@@ -3,7 +3,10 @@
 Every organisation and person here is invented; nothing is taken from a real posting or CV.
 """
 
+import json
+
 import pytest
+from pydantic import ValidationError as PydanticValidationError
 from sqlalchemy import select
 
 from app.db import SessionLocal
@@ -184,6 +187,27 @@ def test_asking_for_one_category_leaves_the_others_out(me):
             CS.context(db, u, ["secrets"])
 
 
+def test_the_connector_cannot_turn_a_sharing_switch_on(me):
+    """The brief wants this enforced in the services and the tools, not only in the UI. The tool takes a model
+    with no switches on it, so there is nothing to set — not a rule in a description that Claude may ignore."""
+    import asyncio
+
+    from app.mcp_server import build
+
+    tools = {t.name: (t.input_schema or {}) for t in asyncio.run(build("https://pomodoro.example.com").list_tools())}
+    offered = json.dumps(tools["save_career_profile"])
+    for column in R.SHARING:
+        assert column not in offered, f"save_career_profile offers {column}"
+
+    with pytest.raises(PydanticValidationError):
+        R.CareerHeaderIn(share_courses=True)
+
+    with SessionLocal() as db:
+        u = db.get(User, me.uid)
+        R.save_career_profile(db, u, R.CareerHeaderIn(headline="MSc student"))
+        assert CS.allowed(db, u) == set()                  # still nothing shared
+
+
 def test_a_sharing_switch_is_never_turned_on_by_saving_something_else(me):
     with SessionLocal() as db:
         u = db.get(User, me.uid)
@@ -194,6 +218,25 @@ def test_a_sharing_switch_is_never_turned_on_by_saving_something_else(me):
 
 
 # ---------- ownership ----------
+
+def test_an_entrys_extra_is_bounded(me):
+    """/mcp does not go through Flask's body cap, and `extra` is the one open-ended field on an entry, so it
+    carries its own limit like every other field does."""
+    with SessionLocal() as db:
+        u = db.get(User, me.uid)
+        sid = a_section(db, u, "Publications", "publication")
+        with pytest.raises(PydanticValidationError, match="too long"):
+            R.CareerEntryIn(section_id=sid, title="Big", extra={"authors": "a" * 999, "journal": "b" * 999,
+                                                                "url": "c" * 999, "doi": "d" * 999,
+                                                                "note": "e" * 999})
+        with pytest.raises(PydanticValidationError):
+            R.CareerEntryIn(section_id=sid, title="Odd key", extra={"Not A Key": "x"})
+        with pytest.raises(PydanticValidationError):
+            R.CareerEntryIn(section_id=sid, title="Nested", extra={"authors": {"deep": "x"}})
+        # a list of strings is fine: RenderCV's publication authors are a list
+        R.save(db, u, "career_entry", [R.CareerEntryIn(section_id=sid, title="Fine",
+                                                       extra={"authors": ["A. Vega", "B. Roth"]})])
+
 
 def test_entries_cannot_be_hung_off_another_users_section(make_user):
     mine, theirs = make_user("mine@uni.de"), make_user("theirs@uni.de")

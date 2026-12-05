@@ -7,6 +7,7 @@ One rule set for all kinds:
 - A call saves all its items or none of them.
 """
 
+import json
 import logging
 import re
 import uuid
@@ -240,6 +241,22 @@ class TargetIn(Item):
 Highlights = Annotated[list[Annotated[str, Field(min_length=1, max_length=2000)]], Field(max_length=40)]
 Words = Annotated[list[Annotated[str, Field(min_length=1, max_length=120)]], Field(max_length=30)]
 
+MAX_EXTRA_CHARS = 4000
+
+
+def _bounded_extra(v: dict | None) -> dict | None:
+    """An entry's `extra` is open-ended by design (RenderCV's entry types don't share a field list), so it
+    needs its own size limit: every other field has one, and /mcp doesn't go through Flask's body cap."""
+    if v is not None and len(json.dumps(v, default=str)) > MAX_EXTRA_CHARS:
+        raise ValueError(f"is too long (at most {MAX_EXTRA_CHARS} characters in total)")
+    return v
+
+
+ExtraValue = (Annotated[str, Field(max_length=1000)]
+              | Annotated[list[Annotated[str, Field(max_length=200)]], Field(max_length=20)])
+Extra = Annotated[dict[Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,39}$")], ExtraValue],
+                  Field(max_length=10), AfterValidator(_bounded_extra)]
+
 
 class CareerSectionIn(Item):
     name: Annotated[Name, Field(max_length=120)] | None = Field(None, description="e.g. 'Education', 'Projects'")
@@ -265,8 +282,9 @@ class CareerEntryIn(Item):
     location: Annotated[str, Field(max_length=200)] | None = None
     summary: Txt | None = Field(None, description="Markdown")
     highlights: Highlights | None = Field(None, description="The bullet points, in order. Replaces the old list.")
-    extra: dict | None = Field(None, description=(
-        "Entry-type fields with no column of their own: authors, doi, journal, url for a publication"))
+    extra: Extra | None = Field(None, description=(
+        "Entry-type fields with no column of their own: authors, doi, journal, url for a publication. "
+        "Lower-case keys, strings or lists of strings."))
     evidence: Txt | None = Field(None, description=(
         "What backs this claim — a repository, a grade, a reference. For the user and for honesty checks; "
         "never printed on a CV."))
@@ -307,7 +325,9 @@ CareerTrackIn.model_rebuild()
 SHARING = ("share_courses", "share_topics", "share_notes", "share_projects", "share_log")
 
 
-class CareerProfileIn(BaseModel):
+class CareerHeaderIn(BaseModel):
+    """What goes at the top of a CV. This is the model the connector gets: it has no sharing switches, so a
+    tool call cannot widen what the career tools may read. Only the website (/career/sharing) can."""
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     full_name: Annotated[str, Field(max_length=200)] | None = None
     headline: Annotated[str, Field(max_length=200)] | None = Field(None, description="One line, e.g. 'MSc student, computer science'")
@@ -317,6 +337,10 @@ class CareerProfileIn(BaseModel):
     location: Annotated[str, Field(max_length=200)] | None = None
     website: Url | None = None
     socials: Annotated[list["SocialIn"], Field(max_length=10)] | None = None
+
+
+class CareerProfileIn(CareerHeaderIn):
+    """The header plus the sharing switches. The website's model; never a tool's."""
     share_courses: bool | None = Field(None, description="Let the career tools read courses and grades")
     share_topics: bool | None = Field(None, description="Let the career tools read topics and mastery")
     share_notes: bool | None = Field(None, description="Let the career tools read notes")
@@ -330,6 +354,7 @@ class SocialIn(BaseModel):
     username: Annotated[str, Field(min_length=1, max_length=120)]
 
 
+CareerHeaderIn.model_rebuild()
 CareerProfileIn.model_rebuild()
 
 
@@ -639,8 +664,12 @@ def _timezones() -> frozenset:
     return frozenset(available_timezones())
 
 
-def save_career_profile(db: DB, user: User, data: CareerProfileIn) -> dict:
-    """The career header and the sharing switches. Text fields replace what was there."""
+def save_career_profile(db: DB, user: User, data: CareerHeaderIn) -> dict:
+    """The career header, and the sharing switches when the caller is allowed to set them.
+
+    A CareerHeaderIn carries no switches at all, so the connector's tool simply cannot change them; the
+    website passes a CareerProfileIn. The type is the enforcement, not a rule written in a description.
+    """
     from app.services.career import profile as career_profile
     fields = data.model_dump(exclude_unset=True)
     socials = fields.pop("socials", None)

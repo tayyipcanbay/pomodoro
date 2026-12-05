@@ -290,10 +290,11 @@ def build(public_url: str) -> MCPServer:
             return CS.context(db, user, categories)
 
     @tool(WRITE, "Save career profile")
-    def save_career_profile(profile: R.CareerProfileIn) -> dict:
-        """The career header (name, headline, summary, contact details, links) and the five sharing switches.
-        Text fields replace what was there, so read get_career_profile first and keep what still holds.
-        Only the user decides a sharing switch: ask before turning one on."""
+    def save_career_profile(profile: R.CareerHeaderIn) -> dict:
+        """The career header: name, headline, summary, the contact details to put on a CV, links. Text fields
+        replace what was there, so read get_career_profile first and keep what still holds. The sharing
+        switches are not here and cannot be set through the connector: only the user changes them, on the
+        website under Career then Sharing."""
         with user_db() as (db, user):
             return R.save_career_profile(db, user, profile)
 

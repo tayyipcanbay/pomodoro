@@ -97,7 +97,7 @@ def header():
         data["summary"] = f.get("summary", "").replace("\r\n", "\n")
         try:
             data["socials"] = _parse_socials(f.get("socials", ""))
-            R.save_career_profile(db, g.user, R.CareerProfileIn(**data))
+            R.save_career_profile(db, g.user, R.CareerHeaderIn(**data))
             return redirect(url_for("career.profile", saved=1))
         except (Invalid, ValidationError) as e:
             db.rollback()
@@ -151,7 +151,14 @@ def _entry_values(e: CareerEntry) -> dict:
             "end_date": e.end_date.isoformat() if e.end_date else "", "date_text": e.date_text,
             "location": e.location, "summary": e.summary,
             "highlights": "\n".join(e.highlights or []), "evidence": e.evidence, "visibility": e.visibility,
-            **{k: str(extra.get(k, "")) for k in EXTRA_FIELDS}}
+            **{k: _flat(extra.get(k)) for k in EXTRA_FIELDS}}
+
+
+def _flat(value) -> str:
+    """An extra field as one line of text. A list (RenderCV's publication authors) reads as "A, B"."""
+    if isinstance(value, list):
+        return ", ".join(str(x) for x in value)
+    return "" if value is None else str(value)
 
 
 def _entry_input(section, form) -> dict:

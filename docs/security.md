@@ -89,9 +89,10 @@ One Claude connection holds one OAuth grant with one scope, so any skill in the 
 call `get_course` or `get_note` directly, exactly as the study skills do.
 
 What they do prevent: a career skill sweeping grades, notes and the work log into a cover letter or an
-evaluation by default. Every category is off until the user turns it on (`/career/sharing`),
-`get_career_context` returns only the permitted ones and names the rest as switched off, and the career write
-paths may cite only a category that is on.
+evaluation by default. Every category is off until the user turns it on, and only the website turns one on —
+the connector's `save_career_profile` takes a model that has no switches on it (`CareerHeaderIn`), so a tool
+call has nothing to set. `get_career_context` returns only the permitted categories and names the rest as
+switched off, and the career write paths may cite only a category that is on.
 
 What they do not prevent: the user asking Claude for their grades directly, in the same chat, and Claude
 answering. That is their own data and their own request. The page says so in those words, so nobody mistakes
