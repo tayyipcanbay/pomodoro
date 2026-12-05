@@ -1,6 +1,6 @@
 ---
 name: career-setup
-description: Builds the user's career profile in Pomodoro from whatever they already have — an old CV, a LinkedIn export, a list of projects — and agrees the one to three directions they are applying in. Use when the user wants to set up or tidy their career profile, add a degree, job, project or skill, change what they are aiming for, or decide what Claude may read for career work.
+description: Builds the user's career profile in Pomodoro from whatever they already have — an old CV, a LinkedIn export, a list of projects — agrees the one to three directions they are applying in, and tracks their applications through the pipeline. Use when the user wants to set up or tidy their career profile, add a degree, job, project or skill, change what they are aiming for, decide what Claude may read for career work, or add/update an application or its contacts.
 ---
 
 # Career setup
@@ -64,6 +64,25 @@ or remote, earliest and latest start, salary range, languages, kinds of employer
 **`work_permit` is the user's own situation, in their own words. Ask for it. Never infer it** from their
 nationality, their name, where they study, or anything else — getting this wrong wastes their time on roles
 they cannot take, or rules out roles they can.
+
+## Tracking applications
+
+Every job, internship, working-student role, PhD position, degree programme, scholarship or fellowship goes
+through one pipeline: saved → preparing → applied → in_review → assessment → interview → offer, then
+accepted/rejected/withdrawn/expired. `list_applications` shows the board; `get_application` gives one
+application's full details, its history and its contacts.
+
+Save and update them with `save_applications(items)` — organisation, position, type, status, location,
+deadline, and `details` for whatever is specific to that type (a PhD's supervisor and referees, a job's
+salary range, a degree's intake term). Changing `status` appends an event to the history by itself; nothing
+else to do. `outcome` is what actually happened, in the user's own words, never your own read of how it went.
+
+`save_application_contacts(items)` records a recruiter, hiring manager, supervisor, admissions contact or
+referee against one application (`application_id` needed to create). This is someone else's personal data:
+record only what the user gives you, and never repeat it back outside this conversation.
+
+The two hard rules apply here most of all: never submit an application, send a message or fill in an
+employer's form. You track and prepare; the user sends.
 
 ## What you may read of their studies
 

@@ -1,9 +1,11 @@
-"""One read to start career work from: how complete the profile is, the tracks, and what is shared."""
+"""One read to start career work from: how complete the profile is, the tracks, applications, and what is
+shared."""
 
 from sqlalchemy.orm import Session as DB
 
 from app.models import User
-from app.services.career import profile as career_profile, sharing, tracks as career_tracks
+from app.services.career import applications as career_applications, profile as career_profile, sharing
+from app.services.career import tracks as career_tracks
 from app.services.common import today
 
 
@@ -11,6 +13,8 @@ def overview(db: DB, user: User) -> dict:
     p = career_profile.get(db, user)
     counts = career_profile.counts(db, user)
     active = career_tracks.listing(db, user, include_archived=False)
+    due = career_applications.due_soon(db, user)
+    stale = career_applications.stale(db, user)
     return {
         "user": {"name": user.name, "email": user.email, "today": today(user).isoformat()},
         "profile": {**career_profile.as_dict(p), **counts},
@@ -18,11 +22,12 @@ def overview(db: DB, user: User) -> dict:
         "tracks": active,
         "tracks_missing_preferences": career_tracks.missing_preferences(db, user),
         "sharing": sharing.state(db, user),
-        "next_step": _next_step(counts, active),
+        "applications": {"by_status": career_applications.counts_by_status(db, user), "due_soon": due, "stale": stale},
+        "next_step": _next_step(counts, active, stale),
     }
 
 
-def _next_step(counts: dict, active: list[dict]) -> str:
+def _next_step(counts: dict, active: list[dict], stale: list[dict]) -> str:
     """One sentence for the Career page and for Claude: the single most useful thing to do next."""
     if counts["entries"] == 0:
         return "The profile is empty. Run career-onboarding: the user pastes or talks through their background."
@@ -31,4 +36,6 @@ def _next_step(counts: dict, active: list[dict]) -> str:
     if counts["entries_without_evidence"]:
         return (f"{counts['entries_without_evidence']} profile entries have no evidence noted. "
                 "Ask about the ones a CV would lean on.")
-    return "The profile and tracks are in place."
+    if stale:
+        return f"{len(stale)} application(s) have had no update in {career_applications.STALE_DAYS}+ days. Follow up."
+    return "The profile, tracks and applications are in place."

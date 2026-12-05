@@ -1,7 +1,7 @@
 {
   "name": "pomodoro",
   "displayName": "Pomodoro",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Connects Claude to your Pomodoro account and adds skills for setting up your studies, studying, focus sessions, weekly reviews, research and your career profile.",
   "author": {
     "name": "Tayyip Canbay",

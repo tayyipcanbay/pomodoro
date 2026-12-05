@@ -105,7 +105,7 @@ def test_full_study_flow(server, make_user):
     names = {t.name for t in tools.tools}
     assert {"get_overview", "plan_sessions", "save_courses", "save_log_entries", "review_topic", "delete_records",
             "get_career_overview", "save_career_entries", "get_career_context"} <= names
-    assert len(names) == 36
+    assert len(names) == 40
     delete_tool = next(t for t in tools.tools if t.name == "delete_records")
     assert delete_tool.annotations.destructive_hint is True
 
@@ -153,6 +153,38 @@ def test_full_study_flow(server, make_user):
     assert text(r8)[0]["reviewed"] is True
     cur = text(r9)
     assert cur["requirements"][0]["in_progress"] == 6.0
+
+
+def test_career_applications_through_the_connector(server, make_user):
+    base, flask_app = server
+    a, b = make_user("a@uni.de"), make_user("b@uni.de")
+    ta, tb = token_for(flask_app, a), token_for(flask_app, b)
+
+    r1, = run(lambda: session_call(base, ta, [
+        ("save_applications", {"items": [{"organisation": "Example GmbH", "position": "Werkstudent",
+                                          "type": "working_student"}]})]))
+    app = text(r1)[0]
+    assert app["status"] == "saved"
+
+    r2, = run(lambda: session_call(base, ta, [
+        ("save_applications", {"items": [{"id": app["id"], "status": "applied"}]})]))
+    assert text(r2)[0]["status"] == "applied"
+
+    r3, = run(lambda: session_call(base, ta, [("get_application", {"application_id": app["id"]})]))
+    detail = text(r3)
+    assert detail["events"][0]["from_status"] == "saved" and detail["events"][0]["source"] == "claude"
+
+    r4, = run(lambda: session_call(base, ta, [("list_applications", {})]))
+    board = text(r4)
+    applied_col = next(c for c in board["columns"] if c["status"] == "applied")
+    assert applied_col["applications"][0]["organisation"] == "Example GmbH"
+
+    results = run(lambda: session_call(base, tb, [
+        ("get_application", {"application_id": app["id"]}),
+        ("save_application_contacts", {"items": [{"application_id": app["id"], "name": "Sneaky"}]}),
+    ]))
+    for res in results:
+        assert res.is_error and "Not found" in res.content[0].text
 
 
 def test_errors_are_clear_and_users_are_separated(server, make_user):

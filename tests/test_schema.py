@@ -6,8 +6,9 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.db import SessionLocal
-from app.models import (CareerEntry, CareerSection, Course, Deadline, Goal, Interval, LogEntry, LogTopic, Milestone,
-                        Note, Paper, Project, ProjectPaper, Requirement, Session, Topic, User)
+from app.models import (Application, ApplicationContact, ApplicationEvent, CareerEntry, CareerSection,
+                        CareerTrack, Course, Deadline, Goal, Interval, LogEntry, LogTopic, Milestone, Note,
+                        Paper, Project, ProjectPaper, Requirement, Session, Topic, User)
 
 
 @pytest.fixture
@@ -66,6 +67,36 @@ def test_career_entries_stay_inside_their_owner(two_users):
     refused(CareerEntry(user_id=a, section_id=section_b, title="sneaky"))
     [section_a] = add(CareerSection(user_id=a, name="Experience", entry_type="experience"))
     refused(CareerEntry(user_id=b, section_id=section_a, title="sneaky the other way"))
+
+
+def test_applications_stay_inside_their_owner(two_users):
+    a, b = two_users
+    [track_b] = add(CareerTrack(user_id=b, name="B's track"))
+    refused(Application(user_id=a, track_id=track_b, organisation="X", position="Y"))
+    [app_b] = add(Application(user_id=b, organisation="X", position="Y"))
+    refused(ApplicationEvent(user_id=a, application_id=app_b, occurred_on=date.today(), to_status="saved"))
+    refused(ApplicationContact(user_id=a, application_id=app_b, name="sneaky"))
+
+
+def test_deleting_an_application_takes_its_events_and_contacts(two_users):
+    a, _ = two_users
+    [app_a] = add(Application(user_id=a, organisation="X", position="Y"))
+    add(ApplicationEvent(user_id=a, application_id=app_a, occurred_on=date.today(), to_status="saved"))
+    add(ApplicationContact(user_id=a, application_id=app_a, name="A recruiter"))
+    with SessionLocal() as db:
+        db.delete(db.get(Application, app_a)); db.commit()
+        assert db.scalars(select(ApplicationEvent)).all() == []
+        assert db.scalars(select(ApplicationContact)).all() == []
+
+
+def test_a_cleared_track_does_not_delete_the_application(two_users):
+    a, _ = two_users
+    [track_a] = add(CareerTrack(user_id=a, name="A track"))
+    [app_a] = add(Application(user_id=a, track_id=track_a, organisation="X", position="Y"))
+    with SessionLocal() as db:
+        db.delete(db.get(CareerTrack, track_a)); db.commit()
+        kept = db.get(Application, app_a)
+        assert kept is not None and kept.track_id is None
 
 
 def test_deleting_a_career_section_takes_its_entries(two_users):

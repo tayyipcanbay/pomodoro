@@ -24,7 +24,7 @@ from app import oauth
 from app.db import SessionLocal
 from app.models import Course, Project, Topic, User
 from app.services import lookup, overview as O, records as R, sessions as S
-from app.services.career import overview as CO, profile as CP, sharing as CS
+from app.services.career import applications as CA, overview as CO, profile as CP, sharing as CS
 from app.services.common import Invalid, NotFound, owned
 
 log = logging.getLogger("pomodoro.mcp")
@@ -82,6 +82,11 @@ Career (applications and the career profile):
 - get_career_context returns the study data the user has shared with career work (courses, topics, notes,
   projects, log). Every category is off until they turn it on, and the answer names what was left out. If
   you need a category that is off, say so and let them decide.
+- Applications (jobs, internships, working-student roles, PhD positions, degree programmes, scholarships,
+  fellowships) go through one status pipeline: saved → preparing → applied → in_review → assessment →
+  interview → offer, then accepted/rejected/withdrawn/expired. list_applications shows the board; changing
+  status with save_applications appends an event to the history by itself. 'outcome' is what actually
+  happened, in the user's own words — never your own guess at how it went.
 - Never submit an application, send an email or fill in a form on the user's behalf. You prepare; they send."""
 
 
@@ -307,6 +312,27 @@ def build(public_url: str) -> MCPServer:
             made = CP.ensure_starter_sections(db, user)
             return {"created": len(made), "sections": CP.sections(db, user)}
 
+    @tool(READ, "List applications")
+    def list_applications(status: Literal["saved", "preparing", "applied", "in_review", "assessment",
+                                          "interview", "offer", "accepted", "rejected", "withdrawn",
+                                          "expired"] | None = None,
+                          include_closed: bool = True) -> dict:
+        """Every application, grouped by status into the pipeline columns, plus closed ones (accepted,
+        rejected, withdrawn, expired) separately. Pass status to narrow to one column."""
+        with user_db() as (db, user):
+            b = CA.board(db, user)
+            if status:
+                cols = [c for c in b["columns"] if c["status"] == status]
+                closed = [a for a in b["closed"] if a["status"] == status]
+                return {**b, "columns": cols, "closed": closed if include_closed else []}
+            return b if include_closed else {**b, "closed": []}
+
+    @tool(READ, "Application")
+    def get_application(application_id: str) -> dict:
+        """One application: its full details, every status-change event, and its contacts."""
+        with user_db() as (db, user):
+            return CA.detail(db, user, application_id)
+
     # ---------- profile ----------
 
     @tool(WRITE, "Save profile")
@@ -322,7 +348,7 @@ def build(public_url: str) -> MCPServer:
     def save_tool(kind: str, schema, title: str, doc: str):
         def fn(items: Annotated[list[schema], Field(min_length=1, max_length=R.MAX_ITEMS)]) -> list:
             with user_db() as (db, user):
-                return R.save(db, user, kind, items)
+                return R.save(db, user, kind, items, source="claude")
         fn.__name__ = fn.__qualname__ = f"save_{kind}s" if not kind.endswith("y") else f"save_{kind[:-1]}ies"
         fn.__doc__ = doc + " Item with id = update (only given fields change); without id = create. All or nothing."
         tool(WRITE, title)(fn)
@@ -371,6 +397,15 @@ def build(public_url: str) -> MCPServer:
               "fields, seniority, locations, remote, start dates, salary range, work permit, languages, "
               "company types. 'work_permit' is the user's own situation in their own words: ask for it, "
               "never infer it from their nationality, name or where they study.")
+    save_tool("application", R.ApplicationIn, "Save applications",
+              "A job, internship, working-student role, PhD position, degree programme, scholarship or "
+              "fellowship: organisation, position, type, status, location, deadline, outcome, and 'details' "
+              "(fields specific to type — see the schema). Changing status appends an event to its history "
+              "by itself; any transition is allowed, it isn't a strict state machine. Never submit it or send "
+              "anything on the user's behalf: you prepare, they send.")
+    save_tool("application_contact", R.ApplicationContactIn, "Save application contacts",
+              "A recruiter, hiring manager, supervisor, admissions contact or referee tied to one application "
+              "(application_id needed to create). Third-party personal data: record only what the user gives you.")
 
     @tool(WRITE, "Record a topic review")
     def review_topic(topic_id: str, mastery: Annotated[int, Field(ge=0, le=3)],
@@ -385,10 +420,12 @@ def build(public_url: str) -> MCPServer:
     @tool(DELETE, "Delete records")
     def delete_records(kind: Literal["term", "requirement", "course", "topic", "note", "deadline", "project", "milestone",
                                      "paper", "experiment", "log_entry", "session", "goal", "target",
-                                     "career_section", "career_entry", "career_track"],
+                                     "career_section", "career_entry", "career_track",
+                                     "application", "application_contact"],
                        ids: Annotated[list[str], Field(min_length=1, max_length=R.MAX_ITEMS)]) -> dict:
         """Delete records for good. Deleting a course also deletes its topics and notes; a project its milestones,
-        experiments and notes; a career section its entries. Ask the user first."""
+        experiments and notes; a career section its entries; an application its events and contacts. Ask the
+        user first."""
         with user_db() as (db, user):
             return {"deleted": R.delete(db, user, kind, ids)}
 

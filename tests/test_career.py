@@ -1,19 +1,20 @@
-"""Career: the profile and its RenderCV projection, the tracks, the sharing scope, and the pages.
+"""Career: the profile and its RenderCV projection, the tracks, the sharing scope, applications, and the pages.
 
 Every organisation and person here is invented; nothing is taken from a real posting or CV.
 """
 
 import json
+from datetime import timedelta
 
 import pytest
 from pydantic import ValidationError as PydanticValidationError
 from sqlalchemy import select
 
 from app.db import SessionLocal
-from app.models import CareerEntry, CareerProfile, CareerSection, CareerTrack, User
+from app.models import Application, ApplicationContact, ApplicationEvent, CareerEntry, CareerProfile, CareerSection, CareerTrack, User
 from app.services import records as R
-from app.services.career import overview as CO, profile as CP, sharing as CS, tracks as CT
-from app.services.common import Invalid, NotFound
+from app.services.career import applications as CAP, overview as CO, profile as CP, sharing as CS, tracks as CT
+from app.services.common import Invalid, NotFound, today
 from tests.conftest import csrf_from
 
 
@@ -274,6 +275,143 @@ def test_career_data_is_in_the_export_and_goes_with_the_account(me):
     me.post("/settings/delete", data={"csrf_token": csrf_from(page), "email": "me@uni.de"})
     with SessionLocal() as db:
         for model in (CareerProfile, CareerSection, CareerEntry, CareerTrack):
+            assert db.scalars(select(model)).all() == []
+
+
+# ---------- applications ----------
+
+def test_changing_status_appends_an_event_and_stamps_the_dates(me):
+    with SessionLocal() as db:
+        u = db.get(User, me.uid)
+        [a] = R.save(db, u, "application", [R.ApplicationIn(organisation="Example GmbH", position="Werkstudent",
+                                                             type="working_student")])
+        assert a["status"] == "saved" and a["applied_on"] is None
+        # a create never gets an event: there is no prior state
+        assert db.scalars(select(ApplicationEvent)).all() == []
+
+        R.save(db, u, "application", [R.ApplicationIn(id=a["id"], status="applied")], source="claude")
+        row = db.get(Application, a["id"])
+        assert row.status == "applied" and row.applied_on == today(u) and row.status_changed_on == today(u)
+        [ev] = db.scalars(select(ApplicationEvent).where(ApplicationEvent.application_id == row.id))
+        assert ev.from_status == "saved" and ev.to_status == "applied" and ev.source == "claude"
+
+        R.save(db, u, "application", [R.ApplicationIn(id=a["id"], status="rejected")])
+        row = db.get(Application, a["id"])
+        assert row.closed_on == today(u)
+        events = db.scalars(select(ApplicationEvent).where(ApplicationEvent.application_id == row.id)).all()
+        assert [e.to_status for e in events] == ["applied", "rejected"]
+        assert events[-1].source == "web"              # the default, when the caller doesn't say "claude"
+
+
+def test_resaving_the_same_status_appends_no_event(me):
+    with SessionLocal() as db:
+        u = db.get(User, me.uid)
+        [a] = R.save(db, u, "application", [R.ApplicationIn(organisation="X", position="Y", status="preparing")])
+        R.save(db, u, "application", [R.ApplicationIn(id=a["id"], status="preparing")])
+        assert db.scalars(select(ApplicationEvent)).all() == []
+
+
+def test_details_are_validated_against_type(me):
+    with SessionLocal() as db:
+        u = db.get(User, me.uid)
+        [a] = R.save(db, u, "application", [R.ApplicationIn(
+            organisation="Example University", position="PhD in Numerics", type="phd",
+            details={"supervisor": "Prof. Vega", "referees": [{"name": "Dr. Roth", "role": "referee"}]})])
+        assert a["details"]["supervisor"] == "Prof. Vega"
+        assert a["details"]["referees"][0]["name"] == "Dr. Roth"
+
+        with pytest.raises(Invalid, match="details"):
+            R.save(db, u, "application", [R.ApplicationIn(id=a["id"], details={"not_a_phd_field": "x"})])
+
+        # type comes from the existing row when only details is sent
+        R.save(db, u, "application", [R.ApplicationIn(id=a["id"], details={"funding": "DAAD"})])
+        row = db.get(Application, a["id"])
+        assert row.type == "phd" and row.details["funding"] == "DAAD"
+        assert row.details["supervisor"] == ""           # details replaces the whole object, not merges
+
+
+def test_a_job_applications_details_reject_a_phd_field(me):
+    with SessionLocal() as db:
+        u = db.get(User, me.uid)
+        with pytest.raises(Invalid, match="details"):
+            R.save(db, u, "application", [R.ApplicationIn(organisation="X", position="Y", type="job",
+                                                           details={"supervisor": "not a job field"})])
+
+
+def test_stale_applications_are_flagged_after_three_weeks(me):
+    with SessionLocal() as db:
+        u = db.get(User, me.uid)
+        [a] = R.save(db, u, "application", [R.ApplicationIn(organisation="X", position="Y", status="applied")])
+        row = db.get(Application, a["id"])
+        row.status_changed_on = today(u) - timedelta(days=CAP.STALE_DAYS + 1)
+        db.commit()
+        [stale] = CAP.stale(db, u)
+        assert stale["id"] == a["id"]
+        # closed applications are never stale, however old
+        row.status = "rejected"
+        row.closed_on = today(u)
+        db.commit()
+        assert CAP.stale(db, u) == []
+
+
+def test_the_board_groups_by_status_and_separates_closed(me):
+    with SessionLocal() as db:
+        u = db.get(User, me.uid)
+        R.save(db, u, "application", [
+            R.ApplicationIn(organisation="A", position="1", status="saved"),
+            R.ApplicationIn(organisation="B", position="2", status="interview"),
+            R.ApplicationIn(organisation="C", position="3", status="accepted"),
+        ])
+        b = CAP.board(db, u)
+        by_status = {c["status"]: [a["organisation"] for a in c["applications"]] for c in b["columns"]}
+        assert by_status["saved"] == ["A"] and by_status["interview"] == ["B"]
+        assert [a["organisation"] for a in b["closed"]] == ["C"]
+        assert b["counts"] == {"active": 2, "closed": 1, "stale": 0, "new": 3}
+
+
+def test_contacts_are_tied_to_one_application_and_stay_inside_their_owner(make_user):
+    mine, theirs = make_user("mine@uni.de"), make_user("theirs@uni.de")
+    with SessionLocal() as db:
+        me_u, them = db.get(User, mine.uid), db.get(User, theirs.uid)
+        [their_app] = R.save(db, them, "application", [R.ApplicationIn(organisation="X", position="Y")])
+        with pytest.raises(NotFound):
+            R.save(db, me_u, "application_contact", [
+                R.ApplicationContactIn(application_id=their_app["id"], name="Sneaky", role="recruiter")])
+
+        [mine_app] = R.save(db, me_u, "application", [R.ApplicationIn(organisation="X", position="Y")])
+        [contact] = R.save(db, me_u, "application_contact", [
+            R.ApplicationContactIn(application_id=mine_app["id"], name="A. Recruiter", role="recruiter",
+                                   email="a.recruiter@example.com")])
+        detail = CAP.detail(db, me_u, mine_app["id"])
+        assert detail["contacts"][0]["name"] == "A. Recruiter"
+        assert len(detail["events"]) == 0
+
+
+def test_deleting_an_application_is_covered_and_contacts_delete_is_not_a_tool(me):
+    with SessionLocal() as db:
+        u = db.get(User, me.uid)
+        [a] = R.save(db, u, "application", [R.ApplicationIn(organisation="X", position="Y")])
+        R.save(db, u, "application_contact", [R.ApplicationContactIn(application_id=a["id"], name="A contact")])
+        assert "application_event" not in R.DELETABLE
+        assert R.delete(db, u, "application", [a["id"]]) == 1
+        assert db.scalars(select(ApplicationContact)).all() == []
+
+
+def test_career_applications_are_in_the_export_and_go_with_the_account(me):
+    with SessionLocal() as db:
+        u = db.get(User, me.uid)
+        [a] = R.save(db, u, "application", [R.ApplicationIn(organisation="Example GmbH", position="Werkstudent")])
+        R.save(db, u, "application_contact", [R.ApplicationContactIn(application_id=a["id"], name="A. Recruiter")])
+        R.save(db, u, "application", [R.ApplicationIn(id=a["id"], status="applied")])
+
+    dump = me.get("/settings/export").get_json()
+    for table in ("applications", "application_events", "application_contacts"):
+        assert dump[table], f"{table} missing from the export"
+
+    page = me.get("/settings/delete").get_data(as_text=True)
+    me.post("/settings/delete", data={"csrf_token": csrf_from(page), "email": "me@uni.de"})
+    with SessionLocal() as db:
+        for model in (Application, ApplicationEvent, ApplicationContact):
             assert db.scalars(select(model)).all() == []
 
 

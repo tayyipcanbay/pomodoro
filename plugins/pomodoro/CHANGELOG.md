@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.0 — 2026-12-05
+
+- career-setup now also tracks applications: `list_applications`, `get_application`, `save_applications`,
+  `save_application_contacts`. One status pipeline (saved → preparing → applied → in_review → assessment →
+  interview → offer, then accepted/rejected/withdrawn/expired) for jobs, internships, working-student roles,
+  PhD positions, degree programmes, scholarships and fellowships; changing status appends an event by itself.
+
 ## 1.4.0 — 2026-12-05
 
 - New skill **career-setup**: builds the career profile from whatever the user already has (an old CV, a
