@@ -24,9 +24,10 @@ from app import colors
 from app.auth import login_required, safe_next
 from app.db import get_db
 from app.models import (
-    CAREER_ENTRY_TYPE, COURSE_MODE, COURSE_STATUS, DEADLINE_STATUS, DEADLINE_TYPE, EXAM_TYPE, EXPERIMENT_STATUS,
-    LEVEL, LOG_STATUS, LOG_TYPE, MILESTONE_STATUS, PAPER_STATUS, PROJECT_KIND, PROJECT_STATUS, REMOTE_PREF,
-    SALARY_PERIOD, CareerSection, Course, Milestone, Project, Requirement, Term, Topic, User,
+    APPLICATION_CONTACT_ROLE, APPLICATION_STATUS, APPLICATION_TYPE, CAREER_ENTRY_TYPE, COURSE_MODE, COURSE_STATUS,
+    DEADLINE_STATUS, DEADLINE_TYPE, EXAM_TYPE, EXPERIMENT_STATUS, LEVEL, LOG_STATUS, LOG_TYPE, MILESTONE_STATUS,
+    PAPER_STATUS, PROJECT_KIND, PROJECT_STATUS, REMOTE_PREF, SALARY_PERIOD,
+    Application, CareerSection, CareerTrack, Course, Milestone, Project, Requirement, Term, Topic, User,
 )
 from app.services import records as R
 from app.services.common import Invalid, NotFound, owned
@@ -209,6 +210,36 @@ FORMS: dict[str, Form] = {
         F("archived", "Archived (doesn't count toward the limit of three)", "bool"),
     ], title_field="name",
         intro="One direction you're applying in. Up to three at a time, each with its own preferences."),
+    "application": Form("application", [
+        F("organisation", "Organisation", span=3, max=300),
+        F("position", "Position", span=3, max=300, placeholder="Job title or programme name"),
+        F("type", "Type", "select", APPLICATION_TYPE, span=2),
+        F("status", "Status", "select", APPLICATION_STATUS, span=2),
+        F("track_id", "Track", "ref", ref="career_track", span=2, blank="No track"),
+        F("location", "Location", span=3, max=200),
+        F("remote", "On site or remote", "select", REMOTE_PREF, span=3, blank="Not set"),
+        F("deadline", "Deadline", "date", span=2),
+        F("applied_on", "Applied on", "date", span=2),
+        F("closed_on", "Closed on", "date", span=2),
+        F("url", "Posting link", span=3, max=2000, placeholder="https://…"),
+        F("apply_url", "Apply link", span=3, max=2000, placeholder="If different from the posting"),
+        F("outcome", "What actually happened", "area", max=50_000),
+        F("notes", "Notes", "area", max=50_000),
+    ], title_field="organisation", intro=(
+        "Fields specific to the type (a PhD's supervisor, a job's salary range …) aren't here: Claude sets "
+        "them, or see the raw object below."),
+        labels={"job": "Job", "internship": "Internship", "working_student": "Working student", "phd": "PhD",
+                "master": "Master's", "bachelor": "Bachelor's", "scholarship": "Scholarship",
+                "fellowship": "Fellowship", "other": "Other"}),
+    "application_contact": Form("contact", [
+        F("application_id", "Application", "ref", ref="application", span=4),
+        F("name", "Name", span=2, max=200),
+        F("role", "Role", "select", APPLICATION_CONTACT_ROLE, span=2),
+        F("email", "Email", span=3, max=320),
+        F("phone", "Phone", span=3, max=40),
+        F("link", "Link", max=2000, placeholder="https://…"),
+        F("notes", "Notes", "area", max=50_000),
+    ], title_field="name"),
 }
 
 KIND_MODEL = {k: R.KINDS[k].model for k in FORMS}
@@ -239,6 +270,8 @@ DELETE_WARNING = {
     "deadline": "",
     "career_section": "Its entries are deleted too.",
     "career_track": "Your applications stay, just not in a track any more.",
+    "application": "Its status history and contacts are deleted too.",
+    "application_contact": "",
 }
 
 
@@ -267,6 +300,15 @@ def _choices(db, ref: str) -> list[tuple[str, str]]:
         rows = db.execute(select(Requirement.id, Requirement.name).where(Requirement.user_id == uid)
                           .order_by(Requirement.position, Requirement.name)).all()
         return [(str(i), n) for i, n in rows]
+    if ref == "career_track":
+        rows = db.execute(select(CareerTrack.id, CareerTrack.name).where(CareerTrack.user_id == uid,
+                                                                          CareerTrack.archived.is_(False))
+                          .order_by(CareerTrack.position, CareerTrack.name)).all()
+        return [(str(i), n) for i, n in rows]
+    if ref == "application":
+        rows = db.execute(select(Application.id, Application.organisation, Application.position)
+                          .where(Application.user_id == uid).order_by(Application.created_at.desc())).all()
+        return [(str(i), f"{org} — {pos}") for i, org, pos in rows]
     return []
 
 
@@ -469,6 +511,10 @@ def _default_back(kind: str, row=None, data: dict | None = None) -> str:
         return url_for("career.profile")
     if kind == "career_track":
         return url_for("career.tracks")
+    if kind == "application" and row is not None:
+        return url_for("career.application", aid=row.id)
+    if kind == "application_contact" and pick("application_id"):
+        return url_for("career.application", aid=pick("application_id"))
     if kind == "deadline":
         if pick("course_id"):
             return url_for("views.course", cid=pick("course_id"))
@@ -563,7 +609,8 @@ def remove(kind, rid):
     spec = _form_or_404(kind)
     db = get_db()
     row = owned(db, KIND_MODEL[kind], g.user, rid)
-    parent_back = _default_back(kind, None, {k: getattr(row, k, None) for k in ("course_id", "project_id")})
+    parent_back = _default_back(kind, None, {k: getattr(row, k, None)
+                                             for k in ("course_id", "project_id", "application_id")})
     back = safe_next(request.values.get("next")) or parent_back
     if str(row.id) in back:                       # don't go back to the page of the thing we just deleted
         back = parent_back if str(row.id) not in parent_back else url_for("views.home")
@@ -571,6 +618,8 @@ def remove(kind, rid):
             back = url_for("views.study")
         if kind == "project":
             back = url_for("views.research")
+        if kind == "application":
+            back = url_for("career.applications")
     if request.method == "GET":
         return render_template("edit_delete.html", kind=kind, spec=spec, name=getattr(row, spec.title_field, ""),
                                warning=DELETE_WARNING.get(kind, ""), back=back,

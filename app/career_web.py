@@ -13,6 +13,8 @@ Routes:
   GET/POST  /career/profile/entries/<eid>/delete
   GET       /career/tracks                            the one to three tracks
   GET/POST  /career/sharing                           what the career tools may read of the study data
+  GET       /career/applications                      the board: active by status, closed muted and collapsed
+  GET       /career/applications/<aid>                 one application: details, events, contacts
 """
 
 from flask import Blueprint, abort, g, redirect, render_template, request, url_for
@@ -22,7 +24,7 @@ from app.auth import login_required, safe_next
 from app.db import get_db
 from app.models import CareerEntry, CareerSection
 from app.services import records as R
-from app.services.career import overview as CO, profile as CP, sharing as CS, tracks as CT
+from app.services.career import applications as CA, overview as CO, profile as CP, sharing as CS, tracks as CT
 from app.services.common import Invalid, NotFound, owned
 
 bp = Blueprint("career", __name__, url_prefix="/career")
@@ -270,3 +272,26 @@ def sharing():
             error = _error_text(e)
     return render_template("career_sharing.html", categories=CS.state(db, g.user), error=error,
                            saved=request.args.get("saved") == "1")
+
+
+# ---------- applications ----------
+
+@bp.get("/applications")
+@login_required
+def applications():
+    db = get_db()
+    return render_template("career_applications.html", b=CA.board(db, g.user))
+
+
+@bp.get("/applications/<aid>")
+@login_required
+def application(aid):
+    db = get_db()
+    CA.mark_opened(db, g.user, aid)
+    d = CA.detail(db, g.user, aid)
+    keys = (("events", "History"), ("contacts", "Contacts"))
+    tab = request.args.get("tab") if request.args.get("tab") in dict(keys) else "events"
+    counts = {"events": len(d["events"]), "contacts": len(d["contacts"])}
+    tabs = [(k, text, counts[k], url_for("career.application", aid=aid, tab=None if k == "events" else k))
+            for k, text in keys]
+    return render_template("career_application.html", d=d, tab=tab, tabs=tabs)

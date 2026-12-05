@@ -80,6 +80,15 @@ CAREER_ENTRY_TYPE = ("education", "experience", "normal", "publication", "one_li
 CAREER_VISIBILITY = ("always", "ask", "hidden")
 REMOTE_PREF = ("onsite", "hybrid", "remote", "any")
 SALARY_PERIOD = ("year", "month", "week", "day", "hour")
+APPLICATION_TYPE = ("job", "internship", "working_student", "phd", "master", "bachelor", "scholarship",
+                    "fellowship", "other")
+# The normal path is saved → preparing → applied → in_review → assessment → interview → offer → one of the
+# four closed states below. Any transition is allowed; this is the usual order, not a state machine.
+APPLICATION_STATUS = ("saved", "preparing", "applied", "in_review", "assessment", "interview", "offer",
+                      "accepted", "rejected", "withdrawn", "expired")
+APPLICATION_CLOSED_STATUS = ("accepted", "rejected", "withdrawn", "expired")
+APPLICATION_CONTACT_ROLE = ("recruiter", "hiring_manager", "supervisor", "admissions", "referee", "other")
+APPLICATION_EVENT_SOURCE = ("web", "claude", "import")
 
 
 # ---------- shared column sets ----------
@@ -682,6 +691,83 @@ class CareerTrack(Owned, Base):
     work_permit: Mapped[str] = mapped_column(Text, default="")       # the user's own situation, in their words
     languages: Mapped[list] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
     company_types: Mapped[list] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
+    notes: Mapped[str] = mapped_column(Text, default="")
+
+
+class Application(Owned, Base):
+    """One application: a job, internship, working-student role, PhD position, degree programme, scholarship
+    or fellowship, all through the one status pipeline (APPLICATION_STATUS).
+
+    `details` holds the fields specific to `type` (app/services/records.py picks the Pydantic model from it);
+    everything shared across every type is a real column.
+    """
+    __tablename__ = "applications"
+    __table_args__ = (
+        owner_key(),
+        owned_fk("track_id", "career_tracks", "SET NULL"),
+        one_of("type", APPLICATION_TYPE),
+        one_of("status", APPLICATION_STATUS),
+        one_of("remote", REMOTE_PREF, nullable=True),
+        Index(None, "user_id", "status"),
+    )
+
+    track_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    organisation: Mapped[str] = mapped_column(String(300))
+    position: Mapped[str] = mapped_column(String(300))
+    type: Mapped[str] = mapped_column(String(20), default="other")
+    status: Mapped[str] = mapped_column(String(20), default="saved")
+    status_changed_on: Mapped[date | None] = mapped_column(Date)   # set in records.py, in the user's own timezone
+    location: Mapped[str] = mapped_column(String(200), default="")
+    remote: Mapped[str | None] = mapped_column(String(10))
+    url: Mapped[str] = mapped_column(Text, default="")
+    apply_url: Mapped[str] = mapped_column(Text, default="")
+    deadline: Mapped[date | None] = mapped_column(Date)
+    applied_on: Mapped[date | None] = mapped_column(Date)
+    closed_on: Mapped[date | None] = mapped_column(Date)
+    outcome: Mapped[str] = mapped_column(Text, default="")
+    is_new: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    details: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=text("'{}'::jsonb"))
+    notes: Mapped[str] = mapped_column(Text, default="")
+
+
+class ApplicationEvent(Owned, Base):
+    """One status transition, appended whenever applications.status changes. Never edited: the pipeline's
+    truth is the application's own status; this is when each transition happened."""
+    __tablename__ = "application_events"
+    __table_args__ = (
+        owner_key(),
+        owned_fk("application_id", "applications", "CASCADE"),
+        one_of("from_status", APPLICATION_STATUS, nullable=True),
+        one_of("to_status", APPLICATION_STATUS),
+        one_of("source", APPLICATION_EVENT_SOURCE),
+        Index(None, "user_id", "application_id"),
+    )
+
+    application_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    occurred_on: Mapped[date] = mapped_column(Date)
+    from_status: Mapped[str | None] = mapped_column(String(20))
+    to_status: Mapped[str] = mapped_column(String(20))
+    note: Mapped[str] = mapped_column(Text, default="")
+    source: Mapped[str] = mapped_column(String(10), default="web")
+
+
+class ApplicationContact(Owned, Base):
+    """A person tied to one application: a recruiter, hiring manager, supervisor, admissions office, referee.
+    Third-party personal data: never logged, covered by export and account deletion like everything else."""
+    __tablename__ = "application_contacts"
+    __table_args__ = (
+        owner_key(),
+        owned_fk("application_id", "applications", "CASCADE"),
+        one_of("role", APPLICATION_CONTACT_ROLE),
+        Index(None, "user_id", "application_id"),
+    )
+
+    application_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    name: Mapped[str] = mapped_column(String(200))
+    role: Mapped[str] = mapped_column(String(20), default="other")
+    email: Mapped[str] = mapped_column(String(320), default="")
+    phone: Mapped[str] = mapped_column(String(40), default="")
+    link: Mapped[str] = mapped_column(Text, default="")
     notes: Mapped[str] = mapped_column(Text, default="")
 
 

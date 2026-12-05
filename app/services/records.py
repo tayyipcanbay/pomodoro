@@ -17,18 +17,20 @@ from datetime import date, time, timedelta
 from decimal import Decimal
 from typing import Annotated, Any, Callable, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import delete as sql_delete, func, inspect, select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DB
 
 from app.models import (
-    CAREER_ENTRY_TYPE, CAREER_VISIBILITY, COURSE_MODE, COURSE_STATUS, DEADLINE_STATUS, DEADLINE_TYPE, EXAM_TYPE,
-    EXPERIMENT_STATUS, GRADE_SCALES, LEVEL, LOG_STATUS, LOG_TYPE, MILESTONE_STATUS, NOTE_KIND, NOTE_STATUS,
-    PAPER_STATUS, PROJECT_KIND, PROJECT_STATUS, REMOTE_PREF, SALARY_PERIOD, TARGET_KIND, TARGET_PERIOD,
-    CareerEntry, CareerSection, CareerTrack, Course, Deadline, Experiment, Goal, LogEntry, LogTopic, Milestone,
-    Note, NoteTopic, Paper, Project, ProjectPaper, Requirement, Session, Target, Term, Topic, User,
+    APPLICATION_CLOSED_STATUS, APPLICATION_CONTACT_ROLE, APPLICATION_STATUS, APPLICATION_TYPE, CAREER_ENTRY_TYPE,
+    CAREER_VISIBILITY, COURSE_MODE, COURSE_STATUS, DEADLINE_STATUS, DEADLINE_TYPE, EXAM_TYPE, EXPERIMENT_STATUS,
+    GRADE_SCALES, LEVEL, LOG_STATUS, LOG_TYPE, MILESTONE_STATUS, NOTE_KIND, NOTE_STATUS, PAPER_STATUS,
+    PROJECT_KIND, PROJECT_STATUS, REMOTE_PREF, SALARY_PERIOD, TARGET_KIND, TARGET_PERIOD,
+    Application, ApplicationContact, ApplicationEvent, CareerEntry, CareerSection, CareerTrack, Course, Deadline,
+    Experiment, Goal, LogEntry, LogTopic, Milestone, Note, NoteTopic, Paper, Project, ProjectPaper, Requirement,
+    Session, Target, Term, Topic, User,
 )
 from app.services.common import Invalid, iso, num, owned, today
 from app.services.overview import profile as get_profile
@@ -358,6 +360,146 @@ CareerHeaderIn.model_rebuild()
 CareerProfileIn.model_rebuild()
 
 
+# ---------- applications ----------
+
+class RefereeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    name: Annotated[str, Field(min_length=1, max_length=200)]
+    role: Annotated[str, Field(max_length=120)] = ""
+    email: Annotated[str, Field(max_length=320)] = ""
+    asked_on: date | None = None
+    sent_on: date | None = None
+
+
+class DocumentStatusIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    name: Annotated[str, Field(min_length=1, max_length=200)]
+    status: Annotated[str, Field(max_length=60)] = ""
+
+
+class TestScoreIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    test: Annotated[str, Field(min_length=1, max_length=120)]
+    score: Annotated[str, Field(max_length=60)] = ""
+    taken_on: date | None = None
+
+
+class InterviewStageIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    name: Annotated[str, Field(min_length=1, max_length=200)]
+    on: date | None = None
+    format: Annotated[str, Field(max_length=120)] = ""
+    done: bool = False
+
+
+class PhdDetails(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    supervisor: Annotated[str, Field(max_length=200)] = ""
+    group: Annotated[str, Field(max_length=200)] = ""
+    proposal: Txt = ""
+    referees: Annotated[list[RefereeIn], Field(max_length=10)] = []
+    funding: Annotated[str, Field(max_length=300)] = ""
+
+
+class DegreeDetails(BaseModel):
+    """master and bachelor applications."""
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    intake: Annotated[str, Field(max_length=60)] = Field("", description="e.g. 'Winter 2027/28'")
+    required_documents: Annotated[list[DocumentStatusIn], Field(max_length=20)] = []
+    test_scores: Annotated[list[TestScoreIn], Field(max_length=10)] = []
+    tuition: Annotated[str, Field(max_length=120)] = ""
+
+
+class FundedDetails(BaseModel):
+    """scholarship and fellowship applications."""
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    funder: Annotated[str, Field(max_length=200)] = ""
+    amount: Annotated[str, Field(max_length=120)] = ""
+    duration: Annotated[str, Field(max_length=120)] = ""
+    required_documents: Annotated[list[DocumentStatusIn], Field(max_length=20)] = []
+    referees: Annotated[list[RefereeIn], Field(max_length=10)] = []
+
+
+class JobDetails(BaseModel):
+    """job, internship and working_student applications."""
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    salary_min: Annotated[Decimal, Field(ge=0, le=99_999_999)] | None = None
+    salary_max: Annotated[Decimal, Field(ge=0, le=99_999_999)] | None = None
+    salary_currency: Annotated[str, Field(max_length=3)] = ""
+    salary_period: choice(SALARY_PERIOD) | None = None
+    hours_per_week: Annotated[Decimal, Field(ge=0, le=80)] | None = None
+    interview_stages: Annotated[list[InterviewStageIn], Field(max_length=10)] = []
+    start_date: date | None = None
+
+
+class OtherDetails(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    notes: Txt = ""
+
+
+# type -> the Pydantic model that validates `details` for it (§3.4.2 of docs/career-plan.md)
+DETAILS_MODEL: dict[str, type[BaseModel]] = {
+    "phd": PhdDetails, "master": DegreeDetails, "bachelor": DegreeDetails,
+    "scholarship": FundedDetails, "fellowship": FundedDetails,
+    "job": JobDetails, "internship": JobDetails, "working_student": JobDetails,
+    "other": OtherDetails,
+}
+assert set(DETAILS_MODEL) == set(APPLICATION_TYPE)
+
+
+class ApplicationIn(Item):
+    track_id: Id | None = None
+    organisation: Annotated[Name, Field(max_length=300)] | None = None
+    position: Annotated[Name, Field(max_length=300)] | None = Field(None, description="The job title or programme name")
+    type: choice(APPLICATION_TYPE) | None = None
+    status: choice(APPLICATION_STATUS) | None = Field(None, description=(
+        "saved → preparing → applied → in_review → assessment → interview → offer, then accepted/rejected/"
+        "withdrawn/expired. The usual order, not a state machine: any transition is allowed. Changing it "
+        "appends an event to the application's history by itself."))
+    location: Annotated[str, Field(max_length=200)] | None = None
+    remote: choice(REMOTE_PREF) | None = None
+    url: Url | None = Field(None, description="The posting")
+    apply_url: Url | None = Field(None, description="Where to actually apply, if different")
+    deadline: date | None = None
+    applied_on: date | None = None
+    closed_on: date | None = None
+    outcome: Txt | None = Field(None, description="What actually happened, in the user's words")
+    is_new: bool | None = None
+    notes: Txt | None = None
+    details: dict[str, Any] | None = Field(None, description=(
+        "Fields specific to `type`, validated against it: phd (supervisor, group, proposal, referees, "
+        "funding) · master/bachelor (intake, required_documents, test_scores, tuition) · scholarship/"
+        "fellowship (funder, amount, duration, required_documents, referees) · job/internship/working_student "
+        "(salary_min, salary_max, salary_currency, salary_period, hours_per_week, interview_stages, "
+        "start_date) · other (notes). Replaces the whole object; the type comes from the existing row when "
+        "only details is sent, so change type first if you need to change both."))
+
+
+class ApplicationContactIn(Item):
+    application_id: Id | None = Field(None, description="Required when creating")
+    name: Annotated[Name, Field(max_length=200)] | None = None
+    role: choice(APPLICATION_CONTACT_ROLE) | None = None
+    email: Annotated[str, Field(max_length=320)] | None = None
+    phone: Annotated[str, Field(max_length=40)] | None = None
+    link: Url | None = None
+    notes: Txt | None = None
+
+
+def _application_details(db: DB, user: User, app: Application, extra: dict) -> None:
+    """Validate `details` against `type` and store the normalised dump. `app.type` already reflects this
+    call's own change (if any): _save_one sets real columns, including type, before calling `after`."""
+    if "details" not in extra:
+        return
+    model = DETAILS_MODEL[app.type]
+    try:
+        validated = model(**(extra["details"] or {}))
+    except ValidationError as e:
+        first = e.errors()[0]
+        loc = ".".join(str(x) for x in first["loc"])
+        raise Invalid(f"details.{loc}: {first['msg']}" if loc else f"details: {first['msg']}") from None
+    app.details = validated.model_dump(mode="json")
+
+
 class ProfileIn(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     institution: Annotated[str, Field(max_length=200)] | None = None
@@ -440,9 +582,13 @@ KINDS: dict[str, Kind] = {
     "career_section": Kind(CareerSection, CareerSectionIn, ("name",)),
     "career_entry": Kind(CareerEntry, CareerEntryIn, ("section_id", "title"), refs={"section_id": CareerSection}),
     "career_track": Kind(CareerTrack, CareerTrackIn, ("name",), after=_track_rules, extra=("languages",)),
+    "application": Kind(Application, ApplicationIn, ("organisation", "position"), refs={"track_id": CareerTrack},
+                        after=_application_details, extra=("details",)),
+    "application_contact": Kind(ApplicationContact, ApplicationContactIn, ("application_id", "name"),
+                               refs={"application_id": Application}),
 }
 
-# Deletable also: sessions and their goals.
+# Deletable also: sessions and their goals. Not application_event: an append-only ledger has no delete tool.
 DELETABLE = {**{k: v.model for k, v in KINDS.items()}, "session": Session, "goal": Goal}  # includes "target"
 SHORTEN = ("body", "context")
 TEXT_HEAVY = ("note", "log_entry")    # counted against the plan's storage
@@ -478,7 +624,7 @@ def _set_topics(db: DB, user: User, link: tuple[type, str], row_id, topic_ids) -
         db.add(model(user_id=user.id, **{col: row_id}, topic_id=owned(db, Topic, user, tid).id))
 
 
-def _save_one(db: DB, user: User, spec: Kind, item: Item) -> dict:
+def _save_one(db: DB, user: User, spec: Kind, item: Item, source: str = "web") -> dict:
     fields = item.model_dump(exclude_unset=True)
     rid = fields.pop("id", None)
     topic_ids = fields.pop("topic_ids", None) if spec.topic_link else None
@@ -489,15 +635,19 @@ def _save_one(db: DB, user: User, spec: Kind, item: Item) -> dict:
 
     if rid is not None:
         row = owned(db, spec.model, user, rid)
+        old_app_status = row.status if spec.model is Application else None
     else:
         missing = [k for k in spec.required if fields.get(k) in (None, "")]
         if missing:
             raise Invalid(f"New {spec.model.__tablename__[:-1].replace('_', ' ')} needs: {', '.join(missing)}.")
         row = spec.model(user_id=user.id)
+        old_app_status = None
         if spec.model is LogEntry and fields.get("occurred_on") is None:
             fields["occurred_on"] = today(user)
         if spec.model is Target and fields.get("starts_on") is None:
             fields["starts_on"] = today(user)
+        if spec.model is Application:
+            fields["status_changed_on"] = today(user)       # even when status itself keeps its column default
 
     table = spec.model.__table__
     for k, v in fields.items():
@@ -536,6 +686,15 @@ def _save_one(db: DB, user: User, spec: Kind, item: Item) -> dict:
             row.started_on = today(user)
         if row.status in ("done", "failed", "abandoned") and row.finished_on is None:
             row.finished_on = today(user)
+    if spec.model is Application and "status" in fields:
+        row.status_changed_on = today(user)
+        if row.status == "applied" and row.applied_on is None:
+            row.applied_on = today(user)
+        if row.status in APPLICATION_CLOSED_STATUS and row.closed_on is None:
+            row.closed_on = today(user)
+        if old_app_status is not None and old_app_status != row.status:
+            db.add(ApplicationEvent(user_id=user.id, application_id=row.id, occurred_on=today(user),
+                                    from_status=old_app_status, to_status=row.status, source=source))
 
     db.add(row)
     db.flush()
@@ -565,7 +724,8 @@ def _commit(db: DB, work: Callable[[], Any]):
 
 # ---------- public ----------
 
-def save(db: DB, user: User, kind: str, items: list[Item]) -> list[dict]:
+def save(db: DB, user: User, kind: str, items: list[Item], source: str = "web") -> list[dict]:
+    """source names who is writing ('web' or 'claude'); only applications' status-change events use it."""
     spec = KINDS[kind]
     if not items:
         raise Invalid("Nothing to save.")
@@ -577,7 +737,7 @@ def save(db: DB, user: User, kind: str, items: list[Item]) -> list[dict]:
         if not tracked:
             plans.ensure_room(db, user)
         before = plans.text_bytes(db, user) if tracked else 0
-        out = [_save_one(db, user, spec, it) for it in items]
+        out = [_save_one(db, user, spec, it, source) for it in items]
         if tracked:
             plans.check_text(db, user, before)
         return out

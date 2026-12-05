@@ -14,7 +14,14 @@ CVE or advisory ID. The Claude plugin has its own changelog with SemVer versions
   dates, bullet points, a note on what backs it, and whether it may go on a CV at all. One to three *career
   tracks*, each with its own preferences (roles, places, start dates, pay, languages, work permit). New pages
   under **Career**, new connector tools, and a `career-setup` skill so Claude can build the profile from an old
-  CV or a LinkedIn export instead of you typing it in. Applications come next.
+  CV or a LinkedIn export instead of you typing it in.
+- **Applications.** One status pipeline (saved → preparing → applied → in_review → assessment → interview →
+  offer, then accepted/rejected/withdrawn/expired) for jobs, internships, working-student roles, PhD positions,
+  degree programmes, scholarships and fellowships. The *Applications* board shows active ones by status, with
+  closed ones muted and collapsed below; each one has its full status history, contacts (a recruiter, hiring
+  manager, supervisor, admissions office, referee), and a deadline that shows up alongside your other
+  deadlines everywhere they do. New connector tools (`list_applications`, `get_application`,
+  `save_applications`, `save_application_contacts`), and `career-setup` now covers them too.
 - **You decide what Claude reads for career work.** Five switches — courses and grades, topics, notes, projects
   and papers, the work log — all off until you turn them on, under *Career → Sharing*. The page is honest about
   what they are: they scope what the career tools hand over, not a wall around your study data.

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "_m.html" import tabbar, edit_link, add_link %}
+{% block title %}{{ d.application.organisation }} · Pomodoro{% endblock %}
+{% block content %}
+{% set a = d.application %}
+<div class="page-head">
+  <p class="crumb"><a href="{{ url_for('career.applications') }}">Applications</a></p>
+  <h1>{{ a.organisation }}</h1>
+  <p class="sub">{{ a.position }} · {{ a.type|label }}
+    {% if a.is_stale %} · <span class="tag urgent">stale</span>{% endif %}</p>
+  <div class="head-tools">{{ edit_link('application', a.id, 'Edit') }}
+    <span class="chip {{ 'ok' if a.status in ('accepted', 'offer') else 'bad' if a.status in ('rejected', 'withdrawn', 'expired') else 'now' }}">{{ a.status|label }}</span></div>
+</div>
+<div class="grid2">
+  <div>
+    {{ tabbar(tabs, tab, "Application sections") }}
+    {% if tab == 'contacts' %}
+      <ul class="list">{% for c in d.contacts %}
+        <li><span class="grow"><span class="title">{{ c.name }}</span>
+          <span class="line">{{ c.role|label }}{% if c.email %} · {{ c.email }}{% endif %}{% if c.phone %} · {{ c.phone }}{% endif %}</span>
+          {% if c.notes %}<span class="body clamp-2">{{ c.notes }}</span>{% endif %}</span>
+          <span class="row-tools">{{ edit_link('application_contact', c.id) }}</span></li>
+      {% else %}<li class="empty">No contacts yet.</li>{% endfor %}</ul>
+      <p class="add-row">{{ add_link('application_contact', 'Contact', {'application_id': a.id}) }}</p>
+    {% else %}
+      <ul class="list">{% for e in d.events %}
+        <li><span class="grow"><span class="title">{% if e.from_status %}{{ e.from_status|label }} → {% endif %}{{ e.to_status|label }}</span>
+          <span class="line">{{ e.occurred_on|dmy }} · {{ e.source|label }}{% if e.note %} · {{ e.note }}{% endif %}</span></span></li>
+      {% else %}<li class="empty">No status changes yet.</li>{% endfor %}</ul>
+    {% endif %}
+  </div>
+  <aside class="stack-lg">
+    <section class="card">
+      <h2>Details</h2>
+      <ul class="list">
+        {% if a.location or a.remote %}<li><span class="grow"><span class="line meta">Where</span>
+          <span class="title">{{ a.location }}{% if a.location and a.remote %} · {% endif %}{{ a.remote|label if a.remote }}</span></span></li>{% endif %}
+        {% if a.deadline %}<li><span class="grow"><span class="line meta">Deadline</span><span class="title">{{ a.deadline|dmy }}</span></span></li>{% endif %}
+        {% if a.applied_on %}<li><span class="grow"><span class="line meta">Applied</span><span class="title">{{ a.applied_on|dmy }}</span></span></li>{% endif %}
+        {% if a.closed_on %}<li><span class="grow"><span class="line meta">Closed</span><span class="title">{{ a.closed_on|dmy }}</span></span></li>{% endif %}
+        {% if a.url %}<li><span class="grow"><span class="line meta">Posting</span><span class="title"><a href="{{ a.url }}" rel="noopener noreferrer" target="_blank">{{ a.url }}</a></span></span></li>{% endif %}
+        {% if a.apply_url %}<li><span class="grow"><span class="line meta">Apply at</span><span class="title"><a href="{{ a.apply_url }}" rel="noopener noreferrer" target="_blank">{{ a.apply_url }}</a></span></span></li>{% endif %}
+      </ul>
+      {% if a.outcome %}<p class="line meta">Outcome</p><div class="prose small-prose">{{ a.outcome|md }}</div>{% endif %}
+      {% if a.notes %}<p class="line meta">Notes</p><div class="prose small-prose">{{ a.notes|md }}</div>{% endif %}
+    </section>
+    {% if a.details %}
+    <section class="card">
+      <h2>Type-specific details</h2>
+      <p class="meta tight">Set by Claude from the profile and the posting; usually not worth hand-editing.</p>
+      <ul class="list">{% for k, v in a.details.items() if v not in (none, "", []) %}
+        <li><span class="grow"><span class="line meta">{{ k|label }}</span>
+          <span class="title">{% if v is sequence and v is not string %}{% for item in v %}{{ (item.values()|select|list)|join(', ') }}{{ '; ' if not loop.last }}{% endfor %}{% else %}{{ v }}{% endif %}</span></span></li>
+      {% endfor %}</ul>
+    </section>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

@@ -37,6 +37,14 @@
 </section>
 </div>
 
+<section class="card">
+  <h2>Applications</h2>
+  <p class="tight">{{ d.applications.by_status.values()|sum }} tracked.
+    {% if d.applications.due_soon %}{{ d.applications.due_soon|length }} due in the next two weeks.{% endif %}
+    {% if d.applications.stale %}{{ d.applications.stale|length }} stale (no update in 21+ days).{% endif %}</p>
+  <p class="tight"><a href="{{ url_for('career.applications') }}">Open the board</a></p>
+</section>
+
 <div class="grid2">
 <section class="card">
   <h2>What Claude may read</h2>

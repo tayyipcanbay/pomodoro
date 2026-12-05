@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Applications · Pomodoro{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Applications</h1>
+  <p class="sub">{{ b.counts.active }} active, {{ b.counts.closed }} closed{% if b.counts.stale %}, {{ b.counts.stale }} stale{% endif %}{% if b.counts.new %}, {{ b.counts.new }} new{% endif %}.</p>
+</div>
+
+<p class="tight"><a class="btn" href="{{ url_for('edit.new', kind='application') }}">Add an application</a></p>
+
+<div class="board">
+  {% for col in b.columns %}
+  <section class="board-col card">
+    <h2>{{ col.status|label }}<span class="meta">{{ col.applications|length }}</span></h2>
+    <ul class="list">{% for a in col.applications %}
+      <li class="app-card{{ ' is-stale' if a.is_stale }}">
+        <a class="grow" href="{{ url_for('career.application', aid=a.id) }}">
+          <span class="title">{{ a.organisation }}{% if a.is_new %} <span class="tag good">new</span>{% endif %}{% if a.is_stale %} <span class="tag urgent">stale</span>{% endif %}</span>
+          <span class="line">{{ a.position }}</span>
+          {% if a.deadline %}<span class="line meta">Deadline {{ a.deadline|dmy }}</span>{% endif %}
+        </a>
+      </li>
+    {% else %}<li class="empty">Nothing here.</li>{% endfor %}</ul>
+  </section>
+  {% endfor %}
+</div>
+
+{% if b.closed %}
+<details class="more">
+  <summary>{{ b.closed|length }} closed</summary>
+  <ul class="list">{% for a in b.closed %}
+    <li><a class="grow" href="{{ url_for('career.application', aid=a.id) }}">
+      <span class="title">{{ a.organisation }}</span>
+      <span class="line">{{ a.position }}</span></a>
+      <span class="chip {{ 'ok' if a.status == 'accepted' else 'off' }}">{{ a.status|label }}</span></li>
+  {% endfor %}</ul>
+</details>
+{% endif %}
+{% endblock %}
