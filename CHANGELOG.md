@@ -27,6 +27,8 @@ CVE or advisory ID. The Claude plugin has its own changelog with SemVer versions
   adds text, and the career tables roughly double the number of tables involved; the single query keeps that
   cost flat. Tables that will hold a blob (a sent PDF, an imported raw record) now report their own byte count
   rather than having the blob cast to text.
+- `make` now defaults to, and checks for, Python 3.13 — the version `requirements*.txt` are hash-locked
+  against. A wrong interpreter now fails fast with a clear message instead of a confusing `pip install` error.
 
 ## 2026-12-03
 

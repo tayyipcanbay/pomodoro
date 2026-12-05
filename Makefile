@@ -1,4 +1,4 @@
-# Pomodoro: common tasks. `make help` lists them. Needs Python 3.12+, Node 20+, and Docker for `make db`
+# Pomodoro: common tasks. `make help` lists them. Needs Python 3.13, Node 20+, and Docker for `make db`
 # (or any PostgreSQL 14+ that DATABASE_URL in .env points at).
 
 # Settings for `make dev`, `migrate`, `renderer` and `seed` come from .env (create it with `make env`), and only
@@ -6,7 +6,7 @@
 # make never prints them.
 WITH_ENV = $(PYTHON) $(CURDIR)/scripts/with_env.py $(CURDIR)/.env --
 
-PYTHON ?= python3
+PYTHON ?= python3.13
 VENV   ?= .venv
 BIN    := $(VENV)/bin
 # Tests use their own database, which they wipe. Override for your own Postgres.
@@ -15,7 +15,7 @@ export TEST_DATABASE_URL
 
 .DEFAULT_GOAL := help
 .PHONY: help setup env db db-stop dev renderer migrate seed test e2e renderer-test skills lint security lock \
-        plugin-url docker check clean
+        plugin-url docker check clean check-python
 
 help:  ## List the tasks
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-14s %s\n", $$1, $$2}'
@@ -25,7 +25,13 @@ help:  ## List the tasks
 setup: $(BIN)/activate renderer/node_modules  ## Install everything for development (Python venv, renderer packages)
 	@echo "Done. Next: make env, make db, make dev"
 
-$(BIN)/activate: requirements.txt requirements-dev.txt
+check-python:  # $(PYTHON) must be 3.13: requirements*.txt are hash-locked against that exact version
+	@$(PYTHON) -c 'import sys; sys.exit(sys.version_info[:2] != (3, 13))' || { \
+		echo "error: \$$(PYTHON) ('$(PYTHON)') is not Python 3.13, but requirements*.txt are hash-locked against it." >&2; \
+		echo "  Install Python 3.13, or point PYTHON at one: make PYTHON=/path/to/python3.13 ..." >&2; \
+		exit 1; }
+
+$(BIN)/activate: check-python requirements.txt requirements-dev.txt
 	$(PYTHON) -m venv $(VENV)
 	$(BIN)/pip install --quiet --require-hashes -r requirements.txt -r requirements-dev.txt
 	@touch $@
@@ -34,7 +40,7 @@ renderer/node_modules: renderer/package-lock.json
 	cd renderer && npm ci --ignore-scripts --no-audit --no-fund
 	@touch $@
 
-env:  ## Create .env with random secrets (never overwrites)
+env: check-python  ## Create .env with random secrets (never overwrites)
 	$(PYTHON) scripts/make_env.py
 
 db:  ## Start PostgreSQL in Docker (localhost:5432) and create the test database
@@ -90,7 +96,7 @@ lock:  ## Re-lock Python dependencies after editing requirements*.in (needs uv)
 	uv pip compile -q --python-version 3.13 --generate-hashes --universal requirements.in -o requirements.txt
 	uv pip compile -q --python-version 3.13 --generate-hashes --universal requirements-dev.in -o requirements-dev.txt
 
-plugin-url:  ## Point the Claude plugin at your server:  make plugin-url URL=https://pomodoro.example.com
+plugin-url: check-python  ## Point the Claude plugin at your server:  make plugin-url URL=https://pomodoro.example.com
 	$(PYTHON) scripts/plugin_url.py $(URL)
 
 docker:  ## Build both images
