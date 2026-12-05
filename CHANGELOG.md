@@ -5,6 +5,14 @@ commit. Changes are listed here by date, newest first. Fixed vulnerabilities go 
 CVE or advisory ID. The Claude plugin has its own changelog with SemVer versions:
 [plugins/pomodoro/CHANGELOG.md](plugins/pomodoro/CHANGELOG.md).
 
+## 2026-12-05
+
+### Added
+
+- [docs/career-plan.md](docs/career-plan.md): the plan for Career, a tracker for every kind of application
+  (jobs, internships, PhD positions, degree programmes, scholarships) with an AI career assistant that runs
+  in the user's own Claude, not on the server. Nothing is built yet.
+
 ## 2026-12-03
 
 ### Security
