@@ -1,5 +1,5 @@
 # Figure renderer for Pomodoro (TikZ/pgfplots → SVG). Its own service; see docs/self-hosting.md → Figures.
-FROM node:22-slim
+FROM node:25-slim
 ENV NODE_ENV=production
 WORKDIR /srv
 COPY package.json package-lock.json ./
